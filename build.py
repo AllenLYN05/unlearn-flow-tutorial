@@ -1,0 +1,88 @@
+#!/usr/bin/env python3
+"""Assemble the single-file tutorial page from src/. Usage: build.py [--test]"""
+import base64, io, re, sys, pathlib
+from PIL import Image
+
+HERE = pathlib.Path(__file__).resolve().parent
+SRC = HERE / "src"
+THEORY = HERE.parent
+CIFAR = pathlib.Path("/home/vam/derek/Unlearn-Flow-allen-push/repo/1209-exp/cifar10/rfpp_eval")
+TEST = "--test" in sys.argv
+
+def png_uri(im):
+    buf = io.BytesIO(); im.save(buf, format="PNG", optimize=True)
+    return "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode()
+
+def images():
+    out = {}
+    for name in ("nowedge", "hardlocal"):
+        out["mnist_" + name] = png_uri(Image.open(THEORY / "toy" / "bp_runs" / f"dormant_t0.5_{name}.png").convert("RGB"))
+    zf = Image.open(CIFAR / "rfpp_geodesic_c1_9_tau0.008_zF_redirect_ref_nfe20_nfe1.png").convert("RGB")
+    assert zf.size == (274, 308), zf.size
+    for i, key in enumerate(("ref", "20", "1")):
+        out["cifar_zf_" + key] = png_uri(zf.crop((0, 102 * i, 274, 102 * (i + 1) + 2)))
+    out["cifar_dormant"] = png_uri(Image.open(CIFAR / "rfpp_geodesic_c1_9_tau0.008_dormant_t0.5.png").convert("RGB"))
+    return out
+
+gloss_src = (SRC / "gloss.js").read_text()
+keys = set(re.findall(r'^"([^"]+)":\s*\{t:', gloss_src, flags=re.M))
+body = (SRC / "body_math.html").read_text() + (SRC / "body_impl.html").read_text()
+
+order, used = [], set()
+def term(m):
+    k, txt = m.group(1), m.group(2)
+    if k not in keys: raise SystemExit(f"unknown glossary key: {k}")
+    used.add(k)
+    if not k.startswith("n-") and k not in order: order.append(k)
+    return f'<span class="t" data-k="{k}">{txt}</span>'
+def note(m):
+    k = m.group(1)
+    if k not in keys: raise SystemExit(f"unknown note key: {k}")
+    used.add(k)
+    return f'<span class="q" data-k="{k}">?</span>'
+body = re.sub(r"\[\[\?([a-z0-9-]+)\]\]", note, body)
+body = re.sub(r"\[\[([a-z0-9-]+)\|([^\]]+)\]\]", term, body)
+assert "[[" not in body, body[body.index("[["):][:80]
+unused = sorted(keys - used)
+if unused: print("unused glossary keys:", unused)
+
+for k, uri in images().items():
+    token = "{{IMG:" + k + "}}"
+    assert token in body, token
+    body = body.replace(token, uri)
+assert "{{IMG:" not in body
+
+scripts = [
+    '<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>',
+    '<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>',
+]
+if TEST:
+    scripts.insert(0, '<pre id="uf-errors" hidden></pre><script>window.addEventListener("error",function(e){var b=document.getElementById("uf-errors");if(b)b.textContent+="window.onerror: "+(e.message||e)+" @"+(e.lineno||"")+"\\n";});</script>')
+inline = [gloss_src, "window.UF_ORDER = " + repr(order).replace("'", '"') + ";", (SRC / "core.js").read_text(), (SRC / "demos.js").read_text()]
+if TEST:
+    inline.append("""
+window.addEventListener('load', function(){ setTimeout(function(){
+  var solo = new URLSearchParams(location.search).get('solo');
+  if (solo) { document.querySelectorAll('main > *').forEach(function(n){ if (!(n.tagName === 'SECTION' && n.querySelector('#' + solo))) n.style.display = 'none'; }); window.scrollTo(0, 0); }
+  var foc = new URLSearchParams(location.search).get('focus');
+  if (foc) { var fe = document.getElementById(foc); document.querySelectorAll('main > *').forEach(function(n){ if (!n.contains(fe)) n.style.display = 'none'; }); Array.prototype.forEach.call(fe.parentNode.children, function(n){ if (n !== fe) n.style.display = 'none'; }); window.scrollTo(0, 0); }
+  var q = new URLSearchParams(location.search).get('do'); if (!q) return;
+  window.UF_KEEP_TIP = true;
+  q.split(';;').forEach(function(step){
+    var p = step.split('|'), el = document.querySelector(p[0]); if (!el) { document.getElementById('uf-errors').textContent += 'no element ' + p[0] + '\\n'; return; }
+    if (p[1] === 'click') el.dispatchEvent(new MouseEvent('click', {bubbles: true}));
+    else if (p[1] === 'hover') el.dispatchEvent(new MouseEvent('mouseenter', {bubbles: false}));
+    else if (p[1] === 'check') { el.checked = true; el.dispatchEvent(new Event('change', {bubbles: true})); }
+    else if (p[1].indexOf('value=') === 0) { el.value = p[1].slice(6); el.dispatchEvent(new Event('input', {bubbles: true})); }
+    else if (p[1] === 'scroll') el.scrollIntoView({block: 'start', behavior: 'instant'});
+  });
+}, 300); });
+""")
+for js in inline:
+    assert "</script" not in js
+    scripts.append("<script>\n" + js + "\n</script>")
+
+html = (SRC / "head.html").read_text() + body + "\n" + "\n".join(scripts) + "\n</body>\n</html>\n"
+out = HERE / ("test.html" if TEST else "unlearn-flow-tutorial.html")
+out.write_text(html, encoding="utf-8")
+print(f"wrote {out} ({len(html.encode())/1024:.0f} KB), glossary terms: {len(order)}, notes: {len([k for k in used if k.startswith('n-')])}")

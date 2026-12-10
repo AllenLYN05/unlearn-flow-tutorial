@@ -1,0 +1,416 @@
+<nav class="toc" aria-label="目錄">
+<details open>
+<summary>目錄</summary>
+<ol>
+<li><a href="#s0-overview">§0　三分鐘版</a></li>
+<li class="part">第一部分 ・ 數學</li>
+<li><a href="#s1-flow">§1　拉直的 flow 是一張對照表</a></li>
+<li><a href="#s2-spec">§2　四個要求、一條邊界</a></li>
+<li><a href="#s3-subtract">§3　為什麼不能「減掉」</a></li>
+<li><a href="#s4-market">§4　價格與 cell</a></li>
+<li><a href="#s5-trilemma">§5　三難</a></li>
+<li><a href="#s6-surgery">§6　凍結價格手術與 τ</a></li>
+<li><a href="#s7-barrier">§7　Barrier Hopf–Lax</a></li>
+<li><a href="#s8-loss">§8　一條 loss</a></li>
+<li class="part">第二部分 ・ 實作與結果</li>
+<li><a href="#s9-impl">§9　實作對照</a></li>
+<li><a href="#s10-results">§10　結果</a></li>
+<li><a href="#s11-open">§11　還沒解決的事</a></li>
+<li><a href="#s12-gloss">§12　名詞表</a></li>
+</ol>
+</details>
+</nav>
+
+<main>
+<header class="top">
+<div class="eyebrow">Unlearn-Flow ・ 給研究夥伴的教學文件 ・ 2026-12-11</div>
+<h1>讓拉直的 Flow 學會遺忘<br><em>價格手術</em>與 <em>Barrier Hopf–Lax</em></h1>
+<p class="lead">這份文件從頭講一遍我們為「已經 reflow 過的模型怎麼遺忘資料」推導的數學，再對照目前的程式實作與 MNIST、CIFAR-10 的結果。讀完之後，你應該能說出我們的規則是哪一條式子、它保證什麼、不保證什麼，以及現在卡在哪裡。</p>
+</header>
+
+<div class="box">
+<span class="tag">怎麼讀</span>
+<ul>
+<li>有虛線底線的詞（例如 [[endpoint|端點預測]]）和圓圈問號 [[?n-howto]] 都藏著一段補充解釋：滑鼠移上去、用 Tab 鍵聚焦、或在手機上點一下就會出現。名詞的解釋也整理在文末的名詞表。</li>
+<li>標示「互動」的圖可以直接操作。灰底的「想看推導」可以先跳過，不影響後面閱讀。</li>
+<li>顏色全篇固定：<span class="sw F"></span><b class="cF">橘</b>＝要遺忘的，<span class="sw R"></span><b class="cR">藍</b>＝要保留的，<span class="sw N"></span><b class="cN">綠</b>＝被改道到新終點的。</li>
+</ul>
+</div>
+
+<section>
+<h2 id="s0-overview"><span class="num">§0</span>三分鐘版</h2>
+<p><b>問題。</b>我們有一個已經 [[reflow|reflow]] 過的生成模型（[[2rf|2-RF]]）。它的賣點是軌跡幾乎是直線，所以 1 到 4 步就能生成一張圖。現在要讓它忘掉一部分訓練資料（一整個類別，或幾百張圖），而且有四個條件：</p>
+<ol>
+<li>忘掉之後模型<b>仍然是直線</b>，少步數生成不能壞掉。</li>
+<li>原本就生成保留資料的 noise，輸出<b>不要被動到</b>。</li>
+<li>不只是「從純 noise 生成時不出現」；從<b>任何中間時間點</b>出發，都不能走回被遺忘的資料。</li>
+<li>只能用<b>模型自己</b>和<b>遺忘集</b>，不能用保留資料，也不能用外部分類器。</li>
+</ol>
+<p><b>答案是一條式子。</b>站在時空中任一點 $(x,t)$，新模型認為自己最後會走到的影像是</p>
+<div class="eq">
+$$D^{F}(x,t)=\arg\min_{y\in \cR{R}}\Big\{\underbrace{\frac{\|x-y\|^2}{2(1-t)}}_{\text{從 }(x,t)\text{ 直飛到 }y\text{ 的運費}}-\underbrace{g_{\rm ref}(y)}_{\text{原模型給 }y\text{ 的吸引力}}\Big\},\qquad v^{F}(x,t)=\frac{D^{F}(x,t)-x}{1-t}.$$
+</div>
+<p>白話：在所有<b class="cR">保留樣本</b>裡，挑「運費減吸引力」最小的那個當終點，然後朝它走直線。原模型其實也在做同一件事，只是它的候選包含<b class="cF">遺忘樣本</b>。我們唯一的改動是把遺忘樣本從候選裡拿掉，其餘（尤其是吸引力 $g_{\rm ref}$）原封不動，所以叫它<b>凍結價格</b>的手術。</p>
+<div class="box key">
+<p><b>這條式子買到的：</b></p>
+<ul>
+<li><b>局部。</b>原模型的終點本來就在保留集內時，最小點不變，輸出一張都不改。</li>
+<li><b>直線。</b>朝終點走到半路再算一次，終點不會變（§7），所以從任何點出發都是直線。</li>
+<li><b>中間時間。</b>式子對所有 $(x,t)$ 都有定義，終點永遠在保留集內。</li>
+</ul>
+<p><b>買不到的：</b>輸出分佈不會剛好等於「只用保留資料重訓」的分佈。§5 證明局部、直線、精確三者不可兼得；§6 的參數 $\tau$ 讓我們在局部與精確之間調整。</p>
+</div>
+<p><b>現況。</b>MNIST 上，這個規則同時做到直線度不變與中間時間不洩漏。CIFAR-10 換成較好的基礎模型之後，多步生成的品質與遺忘率已經到位，但 1 步生成還落後，正在用更長的訓練確認原因（§10）。CelebA-HQ 的實驗已決定不做。</p>
+</section>
+
+<div class="partbar">第一部分 ・ 數學</div>
+
+<section>
+<h2 id="s1-flow"><span class="num">§1 ・ 背景</span>拉直的 flow 是一張「noise → 影像」的對照表</h2>
+<p>[[rf|Rectified flow]] 學一個速度場 $v(x,t)$：從 noise $z\sim\mathcal N(0,I)$ 出發，沿著 $\dot x=v(x,t)$ 從 $t=0$ 走到 $t=1$，就得到一張影像[[?n-time]]。第一次訓練出來的模型（1-RF）軌跡是彎的，要很多步才積分得準。[[reflow|Reflow]] 把模型自己產生的配對「noise、它生成的影像」拿來再訓練一次，得到的 [[2rf|2-RF]] 軌跡接近直線。</p>
+<p>直線的意思是：每個 noise $z$ 有一個固定的終點 $T(z)$，途中的位置只是兩者的線性內插，速度是常數：</p>
+$$x_t=(1-t)\,z+t\,T(z),\qquad v(x_t,t)=T(z)-z.$$
+<p>所以一個理想的 2-RF，本質上就是一張對照表 $T$，數學上稱為[[coupling|耦合]]。這是全篇最重要的視角：</p>
+<div class="box key"><p><b>遺忘 ＝ 修改對照表 $T$，並且讓速度場在所有 $(x,t)$ 上都跟新的對照表一致。</b>前半是 §4–§6 的主題，後半是 §7。</p></div>
+
+<h3>端點預測</h3>
+<p>後面幾乎所有式子都用「端點」而不是「速度」來寫。定義[[endpoint|端點預測]]</p>
+$$D(x,t)=x+(1-t)\,v(x,t),$$
+<p>意思是「站在 $(x,t)$，用現在的速度一路走到 $t=1$ 會到哪裡」。對直線流，沿著同一條軌跡 $D(x_t,t)$ 恆等於 $T(z)$；一步生成就是 $D(z,0)$。知道 $D$ 就知道 $v$，兩者只是換個寫法。</p>
+
+<figure class="card wide" id="fig-flow">
+<p class="figtitle">圖 1　一維玩具：直線流的時空圖</p>
+<p class="figsub">橫軸是時間（左邊 noise，右邊資料），縱軸是位置 $x$。每條線是一個 noise 的軌跡。</p>
+<div class="plot"></div>
+<div class="legend">
+<span><span class="sw R"></span>通往保留資料的軌跡</span>
+<span><span class="sw F"></span>通往遺忘資料的軌跡（起點區間是 $Z_F$）</span>
+<span><span class="sw Ft"></span>舊遺忘管：這些軌跡掃過的時空區域</span>
+</div>
+<figcaption>右側是資料分佈：三群資料，中間那一群是要遺忘的集合 $\cF{F}$（佔 20%）。因為直線不交叉，流向 $F$ 的 noise 剛好是一個區間 $Z_F$。橘色區域在 §2 會再出現，它就是休眠區。</figcaption>
+</figure>
+
+<h3>兩個常用的量</h3>
+<ul>
+<li>[[nfe|NFE]]：生成一張圖要呼叫幾次網路。2-RF 的價值就在 NFE 很小時仍然可用。</li>
+<li>[[straight|直線度 $S$]]：軌跡偏離直線的程度，$S=0$ 表示完全直線。遺忘之後 $S$ 變大，就代表少步數生成會變差。</li>
+</ul>
+<p>真實的 2-RF 只是「接近」直線（MNIST 的原模型 $S\approx0.84$）。理論先在理想的直線模型上推導，再回到真實模型檢驗。</p>
+</section>
+
+<section>
+<h2 id="s2-spec"><span class="num">§2 ・ 問題設定</span>我們要的遺忘：四個要求、一條邊界</h2>
+<p>記號：$\cF{F}$ 是資料空間裡要遺忘的集合（例如「所有汽車與卡車」），$\cR{R}$ 是其餘要保留的部分，$\pi$ 是遺忘資料佔的比例。Noise 空間跟著被切成兩塊：會生成遺忘資料的 $Z_F=T^{-1}(F)$，與其餘的 $Z_R$。原模型的量一律加下標 ${\rm ref}$，改過的對照表寫成 $\tilde T$。</p>
+<div class="tw"><table class="d">
+<tr><th>要求</th><th>數學寫法</th><th>白話</th></tr>
+<tr><td><b>忘掉</b></td><td>$\tilde T(z)\in R$</td><td>新對照表的終點都在保留集內</td></tr>
+<tr><td><b>局部</b>（locality）</td><td>在 $Z_R$ 上 $\tilde T=T$</td><td>原本就生成保留資料的 noise，輸出完全不變</td></tr>
+<tr><td><b>保直</b></td><td>$\tilde T$ 仍是[[monotone|單調]]映射</td><td>軌跡仍是直線、彼此不交叉；1 步與多步結果一致</td></tr>
+<tr><td><b>中間時間也忘</b></td><td>對所有 $(x,t)$，$D(x,t)\in R$</td><td>見下方「休眠區」</td></tr>
+</table></div>
+<p><b>邊界：</b>訓練時只能用原模型 $v_{\rm ref}$ 與遺忘集 $\mathcal D_F$。[[dr|保留集 $\mathcal D_R$]] 與任何在目標資料上訓練過的外部分類器都不能用。</p>
+<p>另外還有一個「理想」：輸出分佈最好剛好等於保留資料的分佈 $\nu_R$，也就是重訓會得到的結果，稱為<b>精確</b>（exactness）。§5 會說明它和上面的要求不能全拿。</p>
+
+<h3>休眠區：為什麼只改對照表不夠</h3>
+<p>拿一張遺忘圖 $y_f$，加噪到一半：$x_t=t\,y_f+(1-t)\,\epsilon$，再交給模型從時間 $t$ 繼續走完。這叫 [[renoise|re-noise 探測]]。如果遺忘方法只保證「從純 noise 出發不會生成 $F$」，速度場在這些中間點上其實沒被改過，模型會原封不動把圖走回來。</p>
+<p>這些中間點並不是什麼罕見的地方。[[marginal|Reflow 保持每個時間的邊際分佈]]，所以 $x_t$ 正好落在圖 1 的橘色區域，也就是原本通往 $F$ 的那束軌跡上。遺忘之後，從 noise 出發的新軌跡不再經過這裡；這塊區域在生成時用不到，卻仍然記得怎麼回到 $F$，所以叫它[[dormant|休眠區]]（幾何上是個楔形，後文也稱楔形區）。</p>
+<p>MNIST 的實測很直接：只改對照表、不處理休眠區的版本，在 $t=0.3$、$0.5$、$0.7$ 做 re-noise 後，仍有 95.8%、100%、100% 的輸出是被遺忘的類別。既有的 one-step 遺忘方法（[[uot|UOT-Unlearn]]、[[idu|IDU]]）都只修改端點映射，沒有處理、也沒有量測這件事。</p>
+</section>
+
+<section>
+<h2 id="s3-subtract"><span class="num">§3 ・ 定理 0</span>為什麼不能把遺忘的部分「減掉」</h2>
+<p>最直覺的作法：模型的速度場是「通往遺忘資料的流」與「通往保留資料的流」的加權平均，把前者減掉就好。對擴散模型或 1-RF，這在數學上是對的。下標 $D$、$F$、$R$ 分別代表原模型（全部資料）、只通往遺忘資料、只通往保留資料的流。設 $\pi_F(x,t)$ 是「經過 $(x,t)$ 的軌跡最後落在 $F$」的機率，則</p>
+$$v_D=\pi_F\,v_F+(1-\pi_F)\,v_R\quad\Longrightarrow\quad v_R=v_D+\underbrace{\frac{\pi_F}{1-\pi_F}}_{\gamma}\,(v_D-v_F).$$
+<p>這就是[[flux|通量減法]]，也等於對「終點不在 $F$」這件事取 [[htransform|Doob h-transform]]；近年不少 [[negguide|negative guidance]] 的論文用的都是它。問題出在放大倍率 $\gamma$。</p>
+<p>在有噪音的模型裡，經過一個點的軌跡可以通往很多終點，$\pi_F$ 是介於 0 與 1 之間的平滑函數。但 2-RF 是直線模型：<b>每個時空點只有一條軌跡通過、只有一個終點</b>，所以 $\pi_F$ 不是 0 就是 1。在舊遺忘管裡 $\pi_F=1$，於是 $v_D-v_F=0$ 而 $\gamma=\infty$，式子變成 $0\times\infty$。</p>
+<p>要看得更定量，引入一個[[temp|「溫度」$\varepsilon$]] 描述模型有多不直（$\varepsilon\to0$ 就是直線）。全部資料、遺忘、保留這三組終點各對應一個[[potential|位能]] $u_D$、$u_F$、$u_R$，三者的關係是</p>
+$$e^{-u_D/\varepsilon}=e^{-u_F/\varepsilon}+e^{-u_R/\varepsilon}\qquad\xrightarrow{\ \varepsilon\to0\ }\qquad u_D=\min(u_F,\,u_R).$$
+<p>有溫度時這是加法，可以用減法還原 $u_R$。零溫度時加法退化成取 [[tropical|min]]，而 <b>min 沒有反運算</b>：知道 $\min(u_F,u_R)=u_F$，對 $u_R$ 是多少一無所知。下面的圖可以直接看到這個退化。</p>
+
+<div class="demo wide" id="demo-eps">
+<p class="figtitle"><span class="badge">互動 A</span>把溫度調低，看加法變成 min</p>
+<p class="figsub">拖動 $\varepsilon$。粗線是模型實際擁有的 $u_D$；藍線 $u_R$ 是我們想還原的東西。</p>
+<div class="controls">
+<label class="slider"><span>溫度 $\varepsilon$</span><input type="range" min="0" max="100" value="85" step="1" aria-label="溫度 epsilon"><output></output></label>
+</div>
+<div class="plot"></div>
+<div class="stats"></div>
+<figcaption>在標記的位置 $x_0$（位於遺忘那一側），$u_D$ 與 $u_F$ 只差 $\varepsilon e^{-\Delta/\varepsilon}$ 左右，其中 $\Delta=u_R-u_F$。要從這麼小的差距還原 $u_R$，等於把它乘上 $\gamma=e^{\Delta/\varepsilon}$。float32 約有 7 位有效數字，float64 約 16 位；$\varepsilon$ 稍微調低，需要的位數就超過它們。</figcaption>
+</div>
+
+<p>這不是玩具才有的現象。我們先前的兩個實測都是它：</p>
+<ul>
+<li>1-RF 的閉式速度場在 784 維的 MNIST 上，$t\ge0.35$ 時 $\Delta/\varepsilon$ 已經超過 100，float64 直接[[underflow|下溢]]。</li>
+<li>在 2-RF 上直接量 $v_D-v_F$，它只剩估計雜訊：與真正該走的方向 $v_R-v_D$ 的 cosine 是 $-0.17$。</li>
+</ul>
+<div class="box key"><p><b>結論。</b>被遺忘的 noise「不該去哪裡」可以用減法表達，但「該去哪裡」的資訊不在 $v_D$ 與 $v_F$ 的差裡。零溫度下正確的運算不是減，而是<b>在保留候選裡重新取一次 min</b>。這需要兩樣東西：保留候選 $y$，以及模型賦予它們的「價格」。下一節講價格是什麼。</p></div>
+</section>
+
+<section>
+<h2 id="s4-market"><span class="num">§4 ・ 工具</span>把模型看成市場：價格與 cell</h2>
+<p>先看最容易想像的情形：假設模型只會生成 $K$ 張圖 $y_1,\dots,y_K$（每一張稱為一個 [[atom|atom]]）。[[ot|最優傳輸]]理論說，把高斯 noise 以最省力的方式分配給這 $K$ 張圖，對照表一定長這樣：</p>
+$$T(z)=y_{k^*},\qquad k^*=\arg\max_k\ \big\{\langle z,y_k\rangle-h_k\big\}.$$
+<p>可以用買賣來讀：</p>
+<ul>
+<li>noise $z$ 是<b>買家</b>，影像 $y_k$ 是<b>賣家</b>，$h_k$ 是賣家開的[[height|價格]]。</li>
+<li>買家對商品的喜好是內積 $\langle z,y_k\rangle$（方向越像越喜歡），扣掉價格後挑淨效用最高的那個。</li>
+<li>選同一個賣家的買家構成一塊凸區域，稱為 [[laguerre|Laguerre cell]]。某個賣家漲價，它的 cell 就縮小。</li>
+<li>價格由「每個賣家該賣出多少」決定：cell 的機率要等於該影像在資料分佈裡的比重。給定比重，價格唯一（只差一個共同常數）。</li>
+</ul>
+
+<div class="box ex"><span class="tag">手算例子 ・ 三個賣家</span>
+<p>一維 noise $z\sim\mathcal N(0,1)$，三張「圖」$y_A=-2$、$y_F=0$、$y_B=2$，比重 30%、20%、50%。直線不交叉，所以 noise 由小到大依序分給 A、F、B，分界在 $z_1=\Phi^{-1}(0.3)=-0.524$ 與 $z_2=\Phi^{-1}(0.5)=0$[[?n-phi]]。</p>
+<p>價格由分界點反推：站在分界上的買家對兩家無差別，所以 $z_1(y_F-y_A)=h_F-h_A$、$z_2(y_B-y_F)=h_B-h_F$。取 $h_A=0$ 得 $h_F=h_B=-1.049$。</p>
+<p>驗算買家 $z=-0.3$：A 的淨效用是 $(-0.3)(-2)-0=0.60$，F 是 $0+1.049=1.049$，B 是 $(-0.3)(2)+1.049=0.449$。最高的是 F，所以 $T(-0.3)=y_F$，與「$-0.3$ 落在 $z_1$、$z_2$ 之間」一致。這個例子在 §6 還會再用一次。</p></div>
+
+<h3>連續版本與「吸引力」</h3>
+<p>把賣家數量推到無限多，價格表變成一個函數。記 $\psi(z)=\max_y\{\langle z,y\rangle-h(y)\}$，它是[[convex|凸函數]]，而對照表就是它的梯度 $T=\nabla\psi$；價格函數 $h$ 就是 $\psi$ 的[[conj|凸共軛]] $\psi^*$。這是 [[brenier|Brenier 定理]]的內容。本文只需要記得「價格 ＝ $\psi^*$」。</p>
+<p>同一條規則還有一個等價寫法，§7 會從它出發。把 $\tfrac12\|z-y\|^2$ 展開就能驗證[[?n-gform]]：</p>
+$$T(z)=\arg\min_y\Big\{\tfrac12\|z-y\|^2-g(y)\Big\},\qquad g(y)=\tfrac12\|y\|^2-\psi^*(y).$$
+<p>讀法：買家付「運費」$\tfrac12\|z-y\|^2$，賣家提供[[gpot|吸引力]] $g(y)$，買家挑運費減吸引力最小的。$g$ 與價格帶的是同一份資訊，只是 $g$ 越大越吸引人、價格越大越貴。</p>
+<p>一個重要的但書：真實的 2-RF 不保證是最優傳輸，價格函數只近似存在。這件事留到 §6 的最後處理；在那之前先假設價格存在。</p>
+</section>
+
+<section>
+<h2 id="s5-trilemma"><span class="num">§5 ・ 定理 1</span>三難：局部、直線、精確，只能選兩個</h2>
+<div class="box thm"><span class="tag">定理 1</span><p>設遺忘比例 $0\lt\pi\lt1$，且保留分佈 $\nu_R$ 是連續分佈。則不存在同時滿足下列三項的對照表 $\tilde T$：<b>局部</b>（在 $Z_R$ 上 $\tilde T=T$）、<b>直線</b>（$\tilde T$ 是凸函數的梯度[[?n-cm]]）、<b>精確</b>（輸出分佈恰為 $\nu_R$）。</p></div>
+<p><b>為什麼。</b>局部性表示保留 noise 已經把每個保留樣本「佔」了一次。精確性要求遺忘 noise（質量 $\pi$）也必須鋪到所有保留樣本上，否則各樣本的比重不對。於是幾乎每個保留樣本都同時被一個保留 noise 和一個遺忘 noise 指到。但連續分佈之間的直線對照表是[[oneone|一對一]]的，矛盾。</p>
+<p>三個「只放棄一項」的作法各有明確的代價。下圖用圖 1 的一維玩具把它們都畫出來：</p>
+
+<div class="demo wide" id="demo-modes">
+<p class="figtitle"><span class="badge">互動 B</span>三種改對照表的方法，各放棄一項</p>
+<p class="figsub">切換上方按鈕。右側的長條是新模型的輸出分佈，細線輪廓是理想的 $\nu_R$。</p>
+<div class="controls">
+<div class="seg" role="group" aria-label="改對照表的方法">
+<button type="button" data-m="ref" aria-pressed="true">原模型</button>
+<button type="button" data-m="frozen" aria-pressed="false">凍結價格</button>
+<button type="button" data-m="retrain" aria-pressed="false">重訓</button>
+<button type="button" data-m="random" aria-pressed="false">隨機重配</button>
+</div>
+</div>
+<div class="plot"></div>
+<div class="stats"></div>
+<div class="legend">
+<span><span class="sw R"></span>保留 noise 的軌跡</span>
+<span><span class="sw F"></span>遺忘 noise（原模型）</span>
+<span><span class="sw N"></span>遺忘 noise 的新軌跡</span>
+<span>灰色虛線：被改動的軌跡原本的位置</span>
+</div>
+<figcaption><b>凍結價格</b>：保留軌跡一條都沒動，新軌跡不交叉，但遺忘 noise 全部擠到洞的兩個邊界點。<b>重訓</b>：輸出分佈完全正確、也不交叉，但每一條保留軌跡都被挪動了（粗藍線）。<b>隨機重配</b>：保留軌跡不動、分佈也對，但綠線互相交叉，也穿過保留軌跡。</figcaption>
+</div>
+
+<div class="tw"><table class="d">
+<tr><th>作法</th><th>保有</th><th>放棄</th><th>代價</th></tr>
+<tr><td>凍結價格（§6）</td><td class="nw">局部＋直線</td><td class="nw">精確</td><td>遺忘 noise 擠到保留集面向 $F$ 的邊界；輸出分佈與 $\nu_R$ 的 [[tv|TV 距離]]約為 $\pi$</td></tr>
+<tr><td>只用保留資料重訓</td><td class="nw">直線＋精確</td><td class="nw">局部</td><td>幾乎所有 noise 的終點都被挪動</td></tr>
+<tr><td>把遺忘 noise 隨機配給保留樣本</td><td class="nw">局部＋精確</td><td class="nw">直線</td><td>軌跡交叉，1 步生成變糊</td></tr>
+</table></div>
+<p>真實資料也印證「重訓不是局部的」：在 MNIST 上真的只用保留資料重訓一個 2-RF，它與原模型在保留 noise 上的類別一致率只有 79.3%。所以「輸出要像重訓」與「不要動到保留 noise」不能同時當目標，必須選邊。</p>
+<p>遺忘比例很小時（單張圖，$\pi\approx3\times10^{-5}$）衝突幾乎不存在；遺忘 20% 的類別時就必須面對。我們選<b>局部＋直線</b>當出發點，再用一個參數往精確靠（§6.3）。</p>
+</section>
+
+<section>
+<h2 id="s6-surgery"><span class="num">§6 ・ 定理 2、5、6</span>凍結價格手術</h2>
+<h3>6.1　規則：把賣家下架，價格不動</h3>
+<p>回到市場。要遺忘 $F$，就把 $F$ 裡的賣家下架，<b>其他賣家的價格一毛都不改</b>：</p>
+<div class="eq">
+$$\tilde T(z)=\arg\max_{y_k\in \cR{R}}\ \big\{\langle z,y_k\rangle-h_k\big\}\qquad\Big(\text{連續版：}\ \tilde\psi=(\psi^*+\iota_R)^*,\ \ \tilde T=\nabla\tilde\psi\Big).$$
+</div>
+<p>連續版裡的[[indicator|指示函數 $\iota_R$]] 在 $R$ 內是 0、在 $R$ 外是 $+\infty$：把遺忘樣本的價格墊到無限高，就等於下架。前三個要求可以一眼看出來：</p>
+<ul>
+<li><b>局部。</b>原本就買保留商品的買家，最愛的商品還在架上、價格沒變，所以選擇不變。</li>
+<li><b>忘掉。</b>$\arg\max$ 只在 $R$ 裡取。</li>
+<li><b>保直。</b>$\tilde\psi$ 仍是一堆線性函數取 max，所以是凸函數；它的梯度是[[monotone|單調]]映射，而單調映射的直線[[nocross|不會交叉]]。</li>
+</ul>
+<div class="box ex"><span class="tag">手算例子 ・ 續</span>
+<p>把 §4 的賣家 F 下架。買家 $z=-0.3$ 原本買 F，現在比較 A（$0.60$）與 B（$0.449$），改買 A。A、B 的新分界在 $-2z=2z+1.049$，即 $z^*=-0.262$：原本買 F 的買家裡，$z\lt z^*$ 的改買 A，其餘改買 B；原本就買 A 或 B 的人完全不受影響。</p>
+<p>結果 A 賣出 $\Phi(-0.262)=39.7\%$，B 賣出 $60.3\%$。若只用保留資料重訓，比重應該是 $37.5\%$ 與 $62.5\%$。差的這 $2.2$ 個百分點，就是放棄「精確」的代價。</p></div>
+<p>同一個規則有三種等價的讀法，後面各有用途：</p>
+<ol>
+<li><b>下架。</b>如上。它說明為什麼不需要人工劃一圈「緩衝區」：受影響的只有原本買 $F$ 的買家。</li>
+<li><b>最小凸延拓。</b>$\tilde\psi$ 是所有「在 $Z_R$ 上與 $\psi$ 相同」的凸函數裡最小的一個，也就是把保留區的切平面延伸進 $Z_F$。</li>
+<li><b>[[bregman|Bregman]] 投影。</b>$\tilde T(z)=T\big(\arg\min_{z'\in Z_R}D_\psi(z\,\|\,z')\big)$：遺忘 noise $z$ 借用「離它最近的保留 noise $z'$」的終點，其中「近」是用模型自己的幾何 $D_\psi$ 來量。這個讀法最實用，因為 $D_\psi$ 只靠 $T$ 就能算（見 6.4），不需要真的把 $\psi$ 求出來。</li>
+</ol>
+
+<h3>6.2　代價：邊界塌縮</h3>
+<p>在互動 B 切到「凍結價格」就能看到：遺忘 noise 的新終點全部落在保留集<b>面向 $F$ 的邊界</b>上。連續資料下，佔 $\pi$ 的流量被壓到一層沒有厚度的邊界上，稱為[[collapse|邊界塌縮]]，輸出分佈與 $\nu_R$ 的 TV 距離約等於 $\pi$。品質上也吃虧：離遺忘區最近的保留樣本，往往是兩個類別之間的過渡樣本，本來就是模型生成得最差的那些。</p>
+
+<h3>6.3　τ 族：讓鄰居讓出一點位置</h3>
+<p>修法是允許價格做「有代價的小調整」。把問題寫成一個最佳化，變數是新的配對方式 $q$（哪個 noise 配哪張圖，$q_y$ 表示它的輸出分佈）：</p>
+<div class="eq">
+$$\min_{q}\ \ \underbrace{\int\Gamma_{\rm ref}(z,y)\,dq}_{\text{搬運成本}}\ +\ \tau\cdot\underbrace{\mathrm{KL}\big(q_y\,\big\|\,\nu_R\big)}_{\text{輸出偏離 }\nu_R\text{ 的懲罰}},\qquad \Gamma_{\rm ref}(z,y)=\psi(z)+\psi^*(y)-\langle z,y\rangle .$$
+</div>
+<p>搬運成本用的是模型自己的 [[fy|Fenchel–Young gap]] $\Gamma_{\rm ref}\ge0$：把 $z$ 送到原本的終點 $T(z)$ 成本為 0，偏離越多成本越高。第二項是 [[kl|KL 散度]]。限制條件是 noise 分佈不變、輸出不落在 $F$。它的解很乾淨：</p>
+<ul>
+<li>解仍是「價格＋取 max」的規則，只是價格多了一個修正 $\delta_\tau(y)=-\tau\log\frac{d\tilde\nu}{d\nu_R}(y)$：收到太多流量的樣本吸引力被調降，多出來的流量讓給鄰居。所以<b>整族都保直線</b>。</li>
+<li>$\tau=0$ 就是凍結價格；$\tau\to\infty$ 就是重訓。$\tau$ 的意義是「願意讓多少保留 noise 讓位」。</li>
+<li>緩衝區不用人工指定：被調價的區域自然就是緩衝區。</li>
+<li>只要 $\tau\gt0$，邊界塌縮就消失、對照表可逆。所以實務上的預設是「很小的正 $\tau$」而不是 0。</li>
+</ul>
+
+<div class="demo wide" id="demo-cells">
+<p class="figtitle"><span class="badge">互動 C</span>二維的價格手術：點 atom 來遺忘，拖動 $\tau$</p>
+<p class="figsub">正方形是 noise 空間，每個圓點是一張圖，它所在的多邊形是會生成這張圖的 noise[[?n-uniform]]。點一下圓點可以把它加入或移出遺忘集。</p>
+<div class="controls">
+<div class="seg" role="group" aria-label="顯示模式">
+<button type="button" data-m="ref" aria-pressed="false">原模型</button>
+<button type="button" data-m="price" aria-pressed="true">價格手術</button>
+<button type="button" data-m="random" aria-pressed="false">隨機重配</button>
+</div>
+<label class="slider"><span>$\tau$</span><input type="range" min="0" max="100" value="0" step="1" aria-label="tau"><output></output></label>
+</div>
+<div class="cols c2">
+<div class="plot"></div>
+<div>
+<div class="stats"></div>
+<div class="legend" style="flex-direction:column;gap:5px">
+<span><span class="sw S"></span>終點沒變的保留 noise</span>
+<span><span class="sw Ft"></span>遺忘 noise（原模型）</span>
+<span><span class="sw Nt"></span>被改道的遺忘 noise</span>
+<span><span class="sw Rt"></span>終點被換掉的保留 noise（局部性被破壞的部分）</span>
+<span>綠色細線：幾個遺忘 noise 與它的新終點</span>
+</div>
+</div>
+</div>
+<figcaption>$\tau=0$（最左）是凍結價格：只有緊鄰遺忘區的 cell 變大，其餘一格都沒動，但各 cell 的面積不再相等。把 $\tau$ 往右拖，鄰居開始把流量往外傳，藍色區域擴大、TV 下降；拖到最右就是重訓，所有 cell 面積相等，但邊界到處都移動了。整個過程單調違反率都是 0。切到「隨機重配」則是另一個角：面積正確、保留 cell 不動，但綠線亂成一團。</figcaption>
+</div>
+
+<h3>6.4　為什麼是這條規則；以及真實模型的但書</h3>
+<p><b>唯一性（定理 6）。</b>凍結價格不是眾多選項之一。若要求遺忘規則同時滿足：局部；[[composable|可合成]]（先忘 $F_1$ 再忘 $F_2$，等於一次忘 $F_1\cup F_2$）；保單調，則在二維以上，唯一的規則就是凍結價格。換句話說，「存在一套一致的價格」是這三個要求的<b>結論</b>，不是額外加的假設。其他作法各自違反一項：歐氏最近鄰（[[retrack|ReTrack]] 型）滿足前兩項但破壞單調；重訓與 $\tau\gt0$ 放棄局部；隨機重配放棄單調。</p>
+<p><b>但書：真實 2-RF 有[[curl|旋度]]。</b>我們量了 MNIST 的 2-RF：隨機取兩個 noise，單調性的違反率是 0%，所以「直線不交叉」成立；但對照表的 Jacobian 有 39–56% 的能量在反對稱部分，代表它不是任何函數的梯度，嚴格的價格函數不存在。定理 6 反過來說，這種情況下三個要求必須放掉一個。我們的實作放掉「可合成」，保住局部與單調：</p>
+<ul>
+<li>用 [[pseudopot|pseudo-potential]] 取代價格：$D_\psi(z\,\|\,z')$ 改用只需要 $T$ 的路徑積分 $\int_0^1\langle T(z'+s(z-z'))-T(z'),\,z-z'\rangle\,ds$ 來算。</li>
+<li>實測代價不大：在 MNIST 的 600 個遺忘[[anchor|錨點]]上，這個規則選出的新終點有 95.8% 與既有的保留配對完全相容（不破壞單調）；隨機挑一個遠處的保留樣本只有 46.7%。</li>
+</ul>
+</section>
+
+<section>
+<h2 id="s7-barrier"><span class="num">§7 ・ 定理 3、3′、4</span>中間時間：Barrier Hopf–Lax</h2>
+<p>§6 只回答了「從純 noise 出發該去哪」。§2 說過這不夠：休眠區裡的點也需要新的終點。這一節把價格規則從 $t=0$ 推廣到所有時空點。</p>
+
+<h3>7.1　從 $t=0$ 的規則到任意時間</h3>
+<p>§4 的規則是「運費減吸引力取最小」。站在 $(x,t)$ 而不是 $(z,0)$ 時，只有運費要改：剩下的時間是 $1-t$，等速直飛到 $y$ 的速度是 $\frac{y-x}{1-t}$，動能乘上時間得到 $\frac{\|x-y\|^2}{2(1-t)}$。於是原模型的端點預測可以寫成</p>
+$$D_{\rm ref}(x,t)=\arg\min_{y}\ J(y;x,t),\qquad J(y;x,t)=\frac{\|x-y\|^2}{2(1-t)}-g_{\rm ref}(y).$$
+<p>這個形式叫 [[hopflax|Hopf–Lax 公式]]；$t=0$ 時它就是 §4 的式子[[?n-consistent]]。遺忘的作法和 §6 一模一樣，把候選限制在保留集：</p>
+<div class="box one">
+<div class="eq">
+$$D^{F}(x,t)=\arg\min_{y\in \cR{R}}\ \Big\{\frac{\|x-y\|^2}{2(1-t)}-g_{\rm ref}(y)\Big\},\qquad v^{F}(x,t)=\frac{D^{F}(x,t)-x}{1-t}.$$
+</div>
+</div>
+<p>名字裡的 barrier 指的就是「$y\in R$」這個限制：在終點處對 $F$ 立一道無限高的牆。</p>
+
+<h3>7.2　它保證的三件事</h3>
+<div class="box thm"><span class="tag">定理 3</span>
+<ol type="a">
+<li><b>與 §6 一致，而且逐點局部。</b>沿著新對照表的任何一條軌跡 $x_t=(1-t)z+t\,\tilde T(z)$，都有 $D^F(x_t,t)=\tilde T(z)$。特別地，保留軌跡上的速度與原模型完全相同。</li>
+<li><b>從任何時空點出發都是直線。</b>若 $y^*=D^F(x,t)$，則沿著從 $(x,t)$ 指向 $y^*$ 的直線走到任何更晚的時刻，重新計算得到的終點仍是 $y^*$。</li>
+<li><b>兩端的行為。</b>$t\to0$ 時是 §6 的 Bregman 規則；$t\to1$ 時運費項主導，$D^F(x,t)$ 趨近離 $x$ 最近的保留樣本。</li>
+</ol></div>
+<p>(b) 是整個方法的核心。它是[[dpp|動態規劃原理]]：既然 $y^*$ 是從 $(x,t)$ 出發的最佳終點，那麼走到半路再問一次，答案不該改變。它同時給出兩件事：新速度場處處是直線，所以多步與少步的結果一致；休眠區裡每個點最終都落在 $R$ 內。</p>
+<details class="more"><summary>想看推導：為什麼沿直線走，終點不變</summary><div class="in">
+<p>運費滿足三角不等式：從 $(x,t)$ 經過中途點 $(x_s,s)$ 再到 $y$，總運費不會比直飛便宜，</p>
+$$\frac{\|x-y\|^2}{2(1-t)}\ \le\ \frac{\|x-x_s\|^2}{2(s-t)}+\frac{\|x_s-y\|^2}{2(1-s)},$$
+<p>等號只在 $x_s$ 落在直飛路線上時成立。現在取 $x_s$ 在通往 $y^*$ 的直線上，對任何其他候選 $y$：</p>
+$$J(y;x_s,s)\ \ge\ J(y;x,t)-\frac{\|x-x_s\|^2}{2(s-t)}\ \ge\ J(y^*;x,t)-\frac{\|x-x_s\|^2}{2(s-t)}=J(y^*;x_s,s).$$
+<p>第一個不等號是三角不等式，第二個是 $y^*$ 在 $(x,t)$ 的最優性，最後的等號是因為 $x_s$ 就在通往 $y^*$ 的直飛路線上。所以 $y^*$ 在 $(x_s,s)$ 仍是最小點。</p></div></details>
+
+<div class="demo wide" id="demo-probe">
+<p class="figtitle"><span class="badge">互動 D</span>在時空圖上放一個點，看兩個模型各把它送到哪</p>
+<p class="figsub">拖動圓點，或直接點圖上任一位置（鍵盤：聚焦圓點後用方向鍵）。橘色區域是休眠區。</p>
+<div class="controls">
+<button type="button" class="act" data-a="renoise">丟一個 re-noise 點</button>
+<button type="button" class="act" data-a="step">沿射線走一步</button>
+<label class="chk"><input type="checkbox" data-a="fan"> 顯示 forward 版的稀疏扇（7.3）</label>
+</div>
+<div class="plot"></div>
+<div class="readout" aria-live="polite"></div>
+<div class="legend">
+<span><span class="sw F"></span>原模型的走法（終點在 $F$）</span>
+<span><span class="sw R"></span>原模型的走法（終點在 $R$）</span>
+<span><span class="sw N"></span>barrier 的走法</span>
+<span>虛線三角形：新流不經過的真空區；中間的虛線是分水嶺</span>
+</div>
+<figcaption>幾件可以試的事：把點放在休眠區外，兩個模型的終點相同（局部）。放進休眠區，原模型走回 $F$，barrier 改送到洞的某一個邊界。按「沿射線走一步」，終點不變（定理 3b）。把點由左往右拖過分水嶺，終點會從一個邊界跳到另一個；右側表格顯示兩個候選各自的兩項成本（7.4）。</figcaption>
+</div>
+
+<h3>7.3　為什麼一定要「從終點往回」定義</h3>
+<p>Hopf–Lax 公式有兩個方向。上面用的是 backward 版：從 $t=1$ 的終點成本往回算。另一個看起來同樣自然的作法是 forward 版：把 §6 的新位能 $\tilde\psi$ 當成 $t=0$ 的初始條件往前推。兩者在新流實際經過的地方給出相同的速度，但在<b>新流不經過的真空區</b>（互動 D 的虛線三角形，休眠區的核心）答案不同：</p>
+<ul>
+<li>forward 版在真空區給出從分界點發散出去的[[fan|稀疏扇]]，扇形的終點<b>把洞填滿</b>，也就是落在 $F$ 裡面。一維玩具裡，真空區內的點 100% 被送回遺忘區。</li>
+<li>backward 版把真空區沿一條[[cutlocus|分水嶺]]切成兩半，各自送到洞的兩個邊界，終點永遠在 $R$ 內。</li>
+</ul>
+<p>數學上，forward 版等於把終點成本先「凸化」[[?n-convexify]]：洞被補起來，補上的點也被當成合法終點。只有 $R$ 是凸集時兩者才相同，而保留集幾乎不會是凸的。這也是為什麼不能直接拿「用凸位能參數化、再往前推」的既有 flow 架構來做遺忘。</p>
+
+<h3>7.4　局部形式：實作真正用的式子</h3>
+<p>原式需要全域的 $g_{\rm ref}$，在影像維度估不出來。把 $J$ 減去它在原模型自己的端點 $y_0=D_{\rm ref}(x,t)$ 的值，全域量會消掉：</p>
+<div class="box thm"><span class="tag">定理 3′（局部形式）</span>
+<p>對任意 $(x,t)$，令 $z=x-t\,v_{\rm ref}(x,t)$ 是它在原模型裡的[[preimage|原像 noise]]，$y_0=D_{\rm ref}(x,t)$。則</p>
+<div class="eq">
+$$D^{F}(x,t)=\arg\min_{y\in \cR{R}}\Big\{\underbrace{D_\psi\big(z\,\|\,T_{\rm ref}^{-1}y\big)}_{\text{noise 端：Bregman 距離}}+\frac{t}{1-t}\cdot\underbrace{\tfrac12\|y-y_0\|^2}_{\text{資料端：歐氏距離}}\Big\}.$$
+</div>
+</div>
+<p>白話：從原模型自己想去的地方 $y_0$ 出發，找「最近」的保留樣本；「近」是兩種距離的加權和，權重隨時間改變。三個直接的後果：</p>
+<ul>
+<li><b>不需要分支。</b>大括號內恆 $\ge0$，等號只在 $y=y_0$ 成立。$y_0$ 本來就在 $R$ 內時它自動是最小點（局部性）；不在時才往外找。</li>
+<li><b>一條式子內插兩種幾何。</b>$t=0$ 是純 Bregman 投影（§6）；$t\to1$ 時權重 $\frac{t}{1-t}\to\infty$，變成「離原端點最近的保留樣本」。在互動 D 把點左右移動，可以看到表格裡兩項此消彼長。</li>
+<li><b>候選要圍繞查詢點自己的原像 $z$ 來找</b>，不是圍繞遺忘圖的[[inversion|反演 noise]]。這是我們第一輪實驗踩到的坑：re-noise 點 $x_t=ty_f+(1-t)\epsilon$ 的原像散佈在整個 $Z_F$，與 $y_f$ 本身的反演 noise 沒有關係。修正之後休眠區的目標才變得可學：MNIST 上 $t=0.3$ 的 1 步端點被判為遺忘類別的比例，由 95.7% 降到 12.0%（§10）。</li>
+</ul>
+
+<h3>7.5　不能用「平均」來填休眠區</h3>
+<p>另一個直覺是在休眠區用候選的[[postmean|後驗<b>平均</b>]]當目標（soft），而不是取 argmin（hard）。兩者的差別正好是 §3 的加法與 min：平均對應有溫度的模型，argmin 對應零溫度的直線模型[[?n-viscous]]。把有溫度的場補進直線模型，兩者在交界處不相容，直線場會被破壞。MNIST 的對照實驗裡，soft 版的直線度從 0.84 惡化到 6.17，hard 版維持在 0.85–0.91；而且平均出來的端點不是任何一張真實影像，是糊的。</p>
+
+<details class="more"><summary>補充：不需要位能的算子寫法（定理 4）</summary><div class="in">
+<p>由 $x=(1-t)\,T^{-1}(y)+t\,y$ 可得 $D_{\rm ref}(x,t)=\big(tI+(1-t)T_{\rm ref}^{-1}\big)^{-1}(x)$：2-RF 的端點預測是逆對照表的 [[resolvent|resolvent]]。「每個時空點恰有一條直線通過」對應 [[minty|Minty 定理]]，「沿軌跡端點不變」對應 resolvent 恆等式。遺忘則是替逆對照表加上保留集的[[normalcone|法錐 $N_R$]]：</p>
+$$\tilde D(x,t)=\big(tI+(1-t)(T_{\rm ref}^{-1}+N_R)\big)^{-1}(x).$$
+<p>這個寫法只假設 $T$ 單調，不假設價格存在，是 6.4 那個但書在理論上的出口。$R$ 非凸時它只是一階條件，仍需要 pseudo-potential 來挑解。</p></div></details>
+</section>
+
+<section>
+<h2 id="s8-loss"><span class="num">§8 ・ 訓練目標</span>一條 loss：Barrier-ray matching</h2>
+<p>有了目標端點 $D^F$，訓練就是讓網路的端點預測 $D_\theta(x,s)=x+(1-s)\,v_\theta(x,s)$ 去回歸它。關鍵是<b>在哪些點上回歸</b>。定理 3(b) 告訴我們：不只在查詢點 $(x_t,t)$，從它到終點 $y^*$ 的整條射線上，目標都是同一個 $y^*$。</p>
+<div class="eq">
+$$\mathcal L(\theta)=\mathbb E_{z,\,t,\,\lambda}\ \Big\|\,D_\theta\big(\underbrace{x_t+\lambda(y^*-x_t)}_{\text{射線上的點}},\ \underbrace{t+\lambda(1-t)}_{\text{對應的時間}}\big)-y^*\Big\|^2$$
+$$\text{其中}\quad x_t=(1-t)\,z+t\,T_{\rm ref}(z)\ \ \text{是查詢點，}\qquad y^*=D^F(x_t,t)\ \ \text{是它的 barrier 端點。}$$
+</div>
+
+<figure class="card wide">
+<p class="figtitle">圖 2　loss 在時空圖上取樣的位置</p>
+<svg viewBox="0 0 760 330" role="img" aria-label="時空示意圖：noise z 的舊軌跡通往遺忘區；在舊軌跡上取查詢點，目標是保留區內的 barrier 端點；回歸點取在查詢點到端點的射線上。">
+<defs>
+<marker id="ah-n" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dotN"/></marker>
+<marker id="ah-f" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dotF"/></marker>
+</defs>
+<line x1="110" y1="24" x2="110" y2="292" class="ax"/><line x1="650" y1="24" x2="650" y2="292" class="ax"/>
+<text x="110" y="314" text-anchor="middle">t = 0（noise）</text><text x="650" y="314" text-anchor="middle">t = 1（資料）</text>
+<rect x="650" y="34" width="12" height="74" class="fillR"/><rect x="650" y="108" width="12" height="104" class="fillF"/><rect x="650" y="212" width="12" height="70" class="fillR"/>
+<text x="672" y="76" class="lab">R</text><text x="672" y="164" class="lab">F</text><text x="672" y="252" class="lab">R</text>
+<line x1="110" y1="196" x2="644" y2="160" class="stF" stroke-width="1.8" stroke-dasharray="6 5" marker-end="url(#ah-f)"/>
+<line x1="110" y1="196" x2="644" y2="100" class="stN" stroke-width="1.3" opacity=".55" marker-end="url(#ah-n)"/>
+<line x1="340" y1="180.5" x2="644" y2="96" class="stN" stroke-width="2.6" marker-end="url(#ah-n)"/>
+<circle cx="110" cy="196" r="5.5" class="dotI ring"/><text x="98" y="200" text-anchor="end" class="lab">z</text>
+<circle cx="340" cy="180.5" r="6" class="dotF ring"/>
+<text x="340" y="208" text-anchor="middle" class="lab">查詢點 (x<tspan dy="3" font-size="9">t</tspan><tspan dy="-3">, t)</tspan></text>
+<text x="340" y="224" text-anchor="middle">在舊軌跡上（λ = 0）</text>
+<circle cx="492" cy="138.2" r="6" class="dotN ring"/>
+<text x="492" y="120" text-anchor="middle" class="lab">射線上的點（λ &gt; 0）</text>
+<text x="640" y="88" text-anchor="end" class="lab">y* = barrier 端點</text>
+<text x="640" y="180" text-anchor="end">原端點 T(z)</text>
+<text x="212" y="146" text-anchor="middle">新的生成軌跡</text>
+<text x="212" y="162" text-anchor="middle">（t = 0 的情形）</text>
+<text x="228" y="248" text-anchor="middle">舊軌跡（原模型）</text>
+<line x1="228" y1="234" x2="228" y2="194" class="ax"/>
+</svg>
+<figcaption>橘色虛線是 noise $z$ 在原模型裡的軌跡，通往遺忘區。在它上面取一個查詢點，算出 barrier 端點 $y^*$；回歸的位置是從查詢點到 $y^*$ 的綠色射線上的任意點，目標一律是 $y^*$。細綠線是 $t=0$ 的特例，也就是新的生成軌跡。</figcaption>
+</figure>
+
+<p>$z\sim\mathcal N(0,I)$、$t$ 與 $\lambda\in[0,1]$ 都是隨機抽的。一個期望涵蓋四種情形：</p>
+<div class="tw"><table class="d">
+<tr><th>取樣到的情形</th><th>目標 $y^*$</th><th>這一項在教網路什麼</th></tr>
+<tr><td>$z\in Z_R$（任何 $t$、$\lambda$）</td><td>原端點 $T_{\rm ref}(z)$</td><td>[[distill|自蒸餾]]：保留軌跡不變（局部）</td></tr>
+<tr><td>$z\in Z_F$，$t=0$</td><td>新終點 $\tilde T(z)$</td><td>新的生成軌跡（§6 的對照表）</td></tr>
+<tr><td>$z\in Z_F$，$t\gt0$，$\lambda=0$</td><td>barrier 端點</td><td>休眠區裡的點要改道（中間時間）</td></tr>
+<tr><td>$z\in Z_F$，$t\gt0$，$\lambda\gt0$</td><td>同一個 barrier 端點</td><td>改道之後不能中途漂回去（定理 3b）</td></tr>
+</table></div>
+<p>最後一列不是錦上添花。MNIST 第一輪實驗沒有射線項：網路在 re-noise 點上學會了新目標，但沿自己的速度走一小步之後就沒有訓練訊號，多步積分又漂回遺忘類別（$t=0.7$ 時，1 步端點有 38.7% 是遺忘類別，25 步積分卻有 92.8%）。加上射線之後，25 步降到 6.5%。</p>
+<p>用端點而不是速度來寫 loss 還有一個實際好處：速度形式在 $t\to1$ 時有 $\frac1{1-t}$ 的放大，端點形式沒有。要加上 6.3 的 $\tau$，只需把 $g_{\rm ref}$ 換成 $g_{\rm ref}+\delta_\tau$。</p>
+</section>

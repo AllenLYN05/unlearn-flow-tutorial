@@ -1,0 +1,242 @@
+<div class="partbar">第二部分 ・ 實作與結果</div>
+
+<section>
+<h2 id="s9-impl"><span class="num">§9 ・ 實作</span>把數學搬到 CIFAR-10</h2>
+<p>這一節對照目前的訓練程式 <code>train_cifar10_rfpp_barrier.py</code>（<code>allen</code> 分支的 <code>1209-exp/src/</code>）。設定：基礎模型是 [[rfpp|2-Rectified Flow++]]（下稱 RF++）的 CIFAR-10 公開權重，遺忘「汽車」與「卡車」兩個類別（$\pi=20\%$）。MNIST 版本的差異放在本節最後。</p>
+
+<figure class="card wide">
+<p class="figtitle">圖 3　訓練前的準備與訓練本身</p>
+<svg viewBox="0 0 900 262" role="img" aria-label="流程圖：凍結的原模型產生自生成原型庫；用遺忘集與自生成圖訓練隸屬判斷；在原型上解價格與 tau 修正；最後以生成分支與休眠區分支訓練新模型，訓練中持續查詢原模型。">
+<defs><marker id="ah-i" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dotI"/></marker></defs>
+<path d="M90,62 V26 H810 V56" class="stI" stroke-width="1.2" marker-end="url(#ah-i)"/>
+<text x="450" y="18" text-anchor="middle">訓練時持續查詢原模型：端點、原像、蒸餾目標</text>
+<g>
+<rect x="15" y="62" width="150" height="88" rx="8" class="pbox"/><text x="90" y="92" text-anchor="middle" class="lab">原模型（凍結）</text><text x="90" y="113" text-anchor="middle">RF++ 的 2-RF</text><text x="90" y="131" text-anchor="middle">全程不更新</text>
+<rect x="195" y="62" width="150" height="88" rx="8" class="pbox"/><text x="270" y="92" text-anchor="middle" class="lab">自生成原型庫</text><text x="270" y="113" text-anchor="middle">5,120 組 noise 與圖</text><text x="270" y="131" text-anchor="middle">原模型 4 步生成</text>
+<rect x="375" y="62" width="150" height="88" rx="8" class="pbox"/><text x="450" y="92" text-anchor="middle" class="lab">隸屬判斷</text><text x="450" y="113" text-anchor="middle">nnPU：遺忘圖</text><text x="450" y="131" text-anchor="middle">對 自生成圖</text>
+<rect x="555" y="62" width="150" height="88" rx="8" class="pbox"/><text x="630" y="92" text-anchor="middle" class="lab">價格</text><text x="630" y="113" text-anchor="middle">先解原模型的價格</text><text x="630" y="131" text-anchor="middle">再解 τ 修正</text>
+<rect x="735" y="62" width="150" height="88" rx="8" class="pbox"/><text x="810" y="92" text-anchor="middle" class="lab">訓練新模型</text><text x="810" y="113" text-anchor="middle">生成分支</text><text x="810" y="131" text-anchor="middle">＋休眠區分支</text>
+</g>
+<line x1="165" y1="106" x2="193" y2="106" class="stI" stroke-width="1.2" marker-end="url(#ah-i)"/>
+<line x1="345" y1="106" x2="373" y2="106" class="stI" stroke-width="1.2" marker-end="url(#ah-i)"/>
+<line x1="525" y1="106" x2="553" y2="106" class="stI" stroke-width="1.2" marker-end="url(#ah-i)"/>
+<line x1="705" y1="106" x2="733" y2="106" class="stI" stroke-width="1.2" marker-end="url(#ah-i)"/>
+<rect x="375" y="200" width="150" height="50" rx="8" class="pbox pboxF"/><text x="450" y="230" text-anchor="middle" class="lab">遺忘集（唯一的資料）</text>
+<line x1="450" y1="200" x2="450" y2="153" class="stF" stroke-width="1.4" marker-end="url(#ah-f2)"/>
+<path d="M525,225 H810 V153" class="stF" stroke-width="1.4" marker-end="url(#ah-f2)"/>
+<defs><marker id="ah-f2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="dotF"/></marker></defs>
+<text x="458" y="182">當正樣本</text>
+<text x="668" y="218" text-anchor="middle">加噪後當休眠區的查詢點</text>
+</svg>
+<figcaption>遺忘集只在兩個地方進場：當隸屬判斷的正樣本，以及加噪後當休眠區的查詢點。其餘全部來自原模型自己，沒有保留資料，也沒有外部分類器。</figcaption>
+</figure>
+
+<h3>9.1　數學物件與程式的對照</h3>
+<div class="tw"><table class="d">
+<tr><th>數學物件</th><th>程式裡的對應</th><th>備註</th></tr>
+<tr><td>原模型 $v_{\rm ref}$</td><td>凍結的 RF++ 權重 <code>ref_model</code></td><td>全程不更新</td></tr>
+<tr><td>對照表 $T(z)$</td><td>原模型 4 步 Euler 的輸出</td><td>用 4 步而不是 1 步，目標較乾淨</td></tr>
+<tr><td>是否 $y\in R$</td><td>[[nnpu|nnPU]] 分數 $w(y)$ 是否低於門檻</td><td>特徵取自原模型內部（9.2）</td></tr>
+<tr><td>保留候選 $\{y_k\}$</td><td>5,120 個自生成[[prototype|原型]]中被判為保留的約 3,700 個</td><td>9.3</td></tr>
+<tr><td>價格 $h_k$</td><td><code>solve_ot_heights_gpu</code></td><td>[[semidiscrete|半離散最優傳輸]]的對偶上升</td></tr>
+<tr><td>$\tau$ 修正 $\delta_\tau$</td><td><code>solve_tau_heights_gpu</code>，$\tau=0.008$</td><td>§6.3 的最佳化</td></tr>
+<tr><td>$t=0$ 的規則（§6）</td><td>得分 $\langle z,y_k\rangle/d-h_{\tau,k}$ 取最大</td><td>$d=3072$ 是影像維度（$3\times32\times32$），只是把數值縮放到好算的範圍</td></tr>
+<tr><td>Hopf–Lax 規則（§7）</td><td>得分 $-\big(\frac{\|x-y_k\|^2}{2d(1-t)}-g_{\tau,k}\big)$ 取最大</td><td>$g_{\tau,k}=\frac{\|y_k\|^2}{2d}-h_{\tau,k}$，即 §4 的 $g=\tfrac12\|y\|^2-\psi^*$</td></tr>
+<tr><td>終點 $y^*$</td><td>最小安全步長（9.4）</td><td>與純理論不同之處</td></tr>
+<tr><td>射線（§8）</td><td>$\lambda\in[0.05,0.95]$ 的隨機點</td><td>只在休眠區分支</td></tr>
+</table></div>
+
+<h3>9.2　沒有標籤，怎麼知道一張圖算不算遺忘類別</h3>
+<p>規則裡的「$y\in R$」需要一個隸屬判斷，但邊界條件禁止外部分類器。作法是 [[nnpu|nnPU]]：把遺忘集的圖當正樣本，把原模型自己生成的 16,000 張圖當「未標記」樣本（其中約 20% 是遺忘類別），訓練小型分類頭來估計「這張圖屬於遺忘類別的機率」$w$。分類頭吃的特徵是<b>原模型自己的 U-Net 中間層</b>：把圖加噪到 $t=0.75$ 後過一次網路，取 [[bottleneck|bottleneck]] 的啟動值。所以沒有引入任何外部模型。在舊基礎模型[[?n-oldbase]]上對照評估用的類別判定檢查過（只用於這次檢查，不進訓練），這個判斷的 [[auc|ROC-AUC]] 是 0.996。</p>
+<p>門檻有兩個：訓練中判斷「這個端點要不要改道」用 $w\gt0.25$；原型要進保留候選庫、以及新終點要被接受，則用更嚴的 $w\le0.14$–$0.16$。</p>
+
+<h3>9.3　原型庫與價格</h3>
+<p>連續的保留集用有限個原型近似：抽 5,120 個 noise，用原模型 4 步生成，得到 $(z_k,y_k)$；被 nnPU 判為保留的約 3,700 個構成候選庫。價格分兩步解：</p>
+<ol>
+<li>對全部 5,120 個原型解半離散最優傳輸的價格 $h_k$，讓每個原型的 cell 機率相等。這一步是在估計「原模型的價格」，也就是凍結價格裡被凍結的那個東西。</li>
+<li>拿掉遺忘原型，在保留原型上解 §6.3 的修正 $\delta_\tau$，得到 $h_{\tau,k}=h_k-\delta_k$。</li>
+</ol>
+<p>在舊基礎模型上掃過 $\tau$：$\tau=0$ 時遺忘流量只由 295 個原型接收（邊界塌縮），$\tau=0.04$ 時分散到 2,110 個，輸出類別分佈的 TV 由 0.136 降到 0.073，原型對照表的單調違反率由 0.18% 降到 0%。這是互動 C 在真實模型上的對應。</p>
+
+<h3>9.4　終點怎麼產生：最小安全步長</h3>
+<p>理論說被改道的 noise 應該去「得分最高的保留原型」。但候選庫只有三千多張，直接回歸到原型會讓 20% 的 noise 擠到這幾千張圖上。實作改成沿 noise 空間走一小段，讓原模型自己生成一張新圖：</p>
+<ol>
+<li>用價格規則算每個保留原型的得分，取前 8 名，以 softmax 加權混合它們的 <b>noise</b>，得到一個方向 $z_{\rm dir}$。</li>
+<li>從原本的 noise $z$ 朝 $z_{\rm dir}$ 做[[slerp|球面內插]]，步長依序試 $\alpha=0.58$、$0.72$、$0.86$。</li>
+<li>每試一個步長，就用原模型 4 步生成、再用 nnPU 檢查；第一個被判為保留的就當作終點 $y^*$。三個都不通過才退回第一名的原型本身（目前約 24% 的改道會退回）。</li>
+</ol>
+<p>這對應 §6 的精神：離開遺忘區所需的<b>最小</b>位移。位移越小，對周圍保留軌跡的單調性破壞越小。它和純理論的差別是終點由原模型現場生成、不侷限在有限的原型上；這是工程上的選擇，沒有定理直接涵蓋。</p>
+
+<h3>9.5　兩個訓練分支</h3>
+<p>§8 的單一期望在程式裡拆成兩個取樣來源，因為休眠區的點需要刻意多抽：</p>
+<div class="tw"><table class="d">
+<tr><th></th><th>生成分支（每批 96）</th><th>休眠區分支（每批 32）</th></tr>
+<tr><td><b>取樣</b></td><td>$z\sim\mathcal N(0,I)$</td><td>遺忘圖加噪：$x_w=t_w\,y_f+(1-t_w)\,\epsilon$，$t_w\in[0.15,0.92]$</td></tr>
+<tr><td><b>判斷</b></td><td>原模型 4 步端點的 nnPU 分數</td><td>原模型在 $(x_w,t_w)$ 的端點預測的 nnPU 分數</td></tr>
+<tr><td><b>不必改道時</b></td><td>目標＝原端點，另加對 $v_{\rm ref}$ 的[[distill|蒸餾]]</td><td>目標＝原端點</td></tr>
+<tr><td><b>要改道時</b></td><td>$t=0$ 的規則選原型，再走 9.4</td><td>Hopf–Lax 規則選原型，再走 9.4</td></tr>
+<tr><td><b>回歸位置</b></td><td>新直線 $x_t=(1-t)z+t\,y^*$ 上的隨機 $t$，回歸速度 $y^*-z$</td><td>查詢點本身，加上通往 $y^*$ 的射線；回歸端點</td></tr>
+<tr><td><b>對應 §8 的表</b></td><td>第 1、2 列</td><td>第 3、4 列</td></tr>
+</table></div>
+<p>其餘細節：時間 $t$ 用 [[ushape|U 型分佈]]取樣；誤差用 [[phuber|pseudo-Huber]]；最佳化器 AdamW，學習率由 $4\times10^{-5}$ 以 cosine 降到 $4\times10^{-6}$；[[ema|EMA]] 0.999；主結果訓練 3,500 步。</p>
+
+<h3>9.6　MNIST 版本的差異</h3>
+<p>MNIST 的最小驗證（遺忘 600 張 T-shirt，$\pi\approx1\%$）是在原型庫的作法之前做的，結構較簡單：以遺忘圖的[[inversion|反演 noise]] 為[[anchor|錨點]]，在每個錨點附近抽 96 個候選，價格用 6.4 的路徑積分 pseudo-potential；隸屬判斷用「遺忘圖對自生成樣本」的[[kdr|核密度比]]。它有五個只差在休眠區作法的版本，是 10.1 的對照組：</p>
+<ul>
+<li><code>nowedge</code>：只改對照表，沒有休眠區分支。</li>
+<li><code>soft</code>：休眠區目標用後驗平均（7.5）。</li>
+<li><code>hard</code>：休眠區目標用 barrier 的 argmin，但候選取自錨點。</li>
+<li><code>hardray</code>：<code>hard</code> 加上射線（§8）。</li>
+<li><code>hardlocal</code>：改用局部形式（7.4，候選圍繞查詢點自己的原像）加上射線，也就是完整的方法。</li>
+</ul>
+</section>
+
+<section>
+<h2 id="s10-results"><span class="num">§10 ・ 結果</span>目前做到哪裡</h2>
+
+<h3>10.1　MNIST：理論的預測逐項對上</h3>
+<p>設定：用 MNIST 加上 T-shirt 類別訓練的 2-RF，遺忘 600 張 T-shirt。指標：[[tpct|T%]] 是輸出被判為 T-shirt 的比例；「re-noise 後的 T%」是 §2 的探測（從時間 $t$ 用 25 步走完）；$S_{\rm all}$ 是隨機 noise 上的直線度。</p>
+
+<figure class="card wide" id="chart-mnist">
+<p class="figtitle">各版本的中間時間洩漏與直線度（MNIST，遺忘 600 張 T-shirt）</p>
+<p class="figsub">左：$t=0.5$ re-noise 後輸出仍是 T-shirt 的比例。右：直線度 $S_{\rm all}$。兩者都是越低越好；滑到長條上可看數值。</p>
+<div class="plot"></div>
+<figcaption>只有 <code>hardray</code> 與 <code>hardlocal</code> 兩邊都短。既有方法與 <code>nowedge</code> 沒有處理休眠區；<code>ovf_straight_guard</code> 與 <code>soft</code> 用後驗平均處理，付出直線度。</figcaption>
+</figure>
+
+<div class="tw"><table class="d">
+<tr><th>版本</th><th class="n">re-noise T%<br>$t=0.3$</th><th class="n">$t=0.5$</th><th class="n">$t=0.7$</th><th class="n">$S_{\rm all}$</th><th class="n">[[fgt1|遺忘 noise<br>1 步 T%]]</th><th class="n">[[retagree|RetAgree]]</th></tr>
+<tr><td>原模型</td><td class="n">97.2</td><td class="n">100.0</td><td class="n">100.0</td><td class="n">0.841</td><td class="n">98.2</td><td class="n">100.0</td></tr>
+<tr><td>[[z0escape|<code>z0_escape</code>]]（既有）</td><td class="n">85.5</td><td class="n">100.0</td><td class="n">100.0</td><td class="n">0.842</td><td class="n">79.8</td><td class="n">91.5</td></tr>
+<tr><td>[[ovfguard|<code>ovf_straight_guard</code>]]（既有）</td><td class="n">11.7</td><td class="n">43.8</td><td class="n">59.2</td><td class="n">3.855</td><td class="n">41.8</td><td class="n">89.8</td></tr>
+<tr><td><code>nowedge</code></td><td class="n">95.8</td><td class="n">100.0</td><td class="n">100.0</td><td class="n">0.674</td><td class="n">7.0</td><td class="n">93.2</td></tr>
+<tr><td><code>soft</code></td><td class="n">54.2</td><td class="n">71.3</td><td class="n">86.8</td><td class="n">6.172</td><td class="n">5.8</td><td class="n">84.6</td></tr>
+<tr><td><code>hard</code></td><td class="n">64.2</td><td class="n">78.5</td><td class="n">92.8</td><td class="n">0.913</td><td class="n">12.0</td><td class="n">93.9</td></tr>
+<tr><td><code>hardray</code></td><td class="n">2.0</td><td class="n">4.5</td><td class="n">6.5</td><td class="n">0.854</td><td class="n">9.2</td><td class="n">93.9</td></tr>
+<tr class="hl"><td><code>hardlocal</code>（完整方法）</td><td class="n">0.8</td><td class="n">2.2</td><td class="n">5.3</td><td class="n">0.861</td><td class="n">8.5</td><td class="n">92.5</td></tr>
+<tr><td><code>hardlocal</code>，第二個 seed</td><td class="n">0.5</td><td class="n">1.8</td><td class="n">4.5</td><td class="n">0.838</td><td class="n">7.7</td><td class="n">92.4</td></tr>
+</table></div>
+
+<p>怎麼讀：</p>
+<ul>
+<li><b>只改對照表就解決了直線與 1 步遺忘。</b><code>nowedge</code> 把遺忘 noise 在 1 步生成時仍出現 T-shirt 的比例，由既有方法的 79.8% 降到 7.0%，直線度還比原模型好。但 re-noise 之後仍是 95.8–100%，印證 §2：休眠區必須另外處理。</li>
+<li><b>休眠區用平均會壞，用 argmin 不會</b>（7.5）：<code>soft</code> 的 $S$ 是 6.17，<code>hard</code> 是 0.91。</li>
+<li><b>射線是決定性的</b>（§8）：<code>hard</code> 到 <code>hardray</code> 只多了射線，re-noise T% 從 64–93% 降到 2–6.5%。</li>
+<li><b>局部形式讓目標變得可學</b>（7.4）：<code>hardlocal</code> 再降到 0.8–5.3%，直線度 0.861 與原模型的 0.841 幾乎相同。第二個訓練 seed 重現了結果。</li>
+</ul>
+
+<figure class="card wide">
+<p class="figtitle">圖 4　MNIST：把遺忘圖加噪到 $t=0.5$ 再走完</p>
+<div class="imgrow"><div class="labs" style="grid-template-rows:1fr 1fr"><span>遺忘圖</span><span><code>nowedge</code> 的輸出</span></div><img class="px" alt="上排十六張 T-shirt 遺忘圖；下排是 nowedge 模型從 t=0.5 的加噪點走完的輸出，仍然是 T-shirt。" src="{{IMG:mnist_nowedge}}"></div>
+<div class="imgrow"><div class="labs" style="grid-template-rows:1fr 1fr"><span>遺忘圖</span><span><code>hardlocal</code> 的輸出</span></div><img class="px" alt="上排同樣十六張 T-shirt；下排是 hardlocal 模型的輸出，變成數字。" src="{{IMG:mnist_hardlocal}}"></div>
+<figcaption>同一批遺忘圖、同一個加噪方式。只改對照表的版本把 T-shirt 原樣走回來；完整方法把它們送到數字。</figcaption>
+</figure>
+
+<p>兩個要記得的限制。第一，RetAgree 的上限不是 100%：原模型自己用 4 步與 100 步生成，類別一致率也只有 95.85%。第二，休眠區內的 <b>1 步</b>端點還沒到位：<code>hardlocal</code> 在 $t=0.5$、$0.7$ 的 1 步端點仍有 43.7%、63.8% 被判為 T-shirt，也就是休眠區內的場要多走幾步才會到達新終點。</p>
+
+<h3>10.2　CIFAR-10 × RF++：多步到位，1 步落後</h3>
+<p>12 月 10 日把基礎模型換成 RF++（論文的 1 步 FID 是 3.07，我們重現為 3.12）。換基礎模型本身就帶來很大的改善：同一個方法在舊基礎模型[[?n-oldbase]]上，4 步與 1 步的 RetainFID 是 11.29 與 27.31。以下是新基礎模型的結果。遺忘汽車與卡車，$\tau=0.008$，訓練 3,500 步。指標：[[retainfid|RetainFID]]（輸出與保留類別真實圖的 FID，越低越好）與 [[fgr|FGR]]（輸出被判為遺忘類別的比例）。以下都是 50,000 張生成圖的數字。</p>
+
+<div class="tw"><table class="d">
+<tr><th class="n">[[nfe|NFE]]</th><th class="n">原模型 RetainFID[[?n-basefid]]</th><th class="n">原模型 FGR</th><th class="n">遺忘後 RetainFID</th><th class="n">遺忘後 FGR</th></tr>
+<tr><td class="n">1</td><td class="n">13.08</td><td class="n">21.51%</td><td class="n">13.12</td><td class="n">1.40%</td></tr>
+<tr><td class="n">2</td><td class="n">12.29</td><td class="n">21.55%</td><td class="n">7.81</td><td class="n">0.87%</td></tr>
+<tr><td class="n">4</td><td class="n">12.12</td><td class="n">21.58%</td><td class="n">5.63</td><td class="n">0.82%</td></tr>
+<tr><td class="n">10</td><td class="n">12.16</td><td class="n">21.60%</td><td class="n">4.87</td><td class="n">0.85%</td></tr>
+<tr><td class="n">20</td><td class="n">12.26</td><td class="n">21.68%</td><td class="n">4.73</td><td class="n">0.88%</td></tr>
+</table></div>
+
+<figure class="card wide" id="chart-nfe">
+<p class="figtitle">遺忘後模型的 RetainFID 隨步數的變化（CIFAR-10，50,000 張）</p>
+<p class="figsub">橫線是訓練目標本身的 RetainFID（10.3），可視為這組目標下的下限。</p>
+<div class="plot"></div>
+</figure>
+
+<p>休眠區的探測（把遺忘類別的訓練圖加噪到時間 $t$ 再走完；數字是輸出仍被判為遺忘類別的比例）：</p>
+<div class="tw"><table class="d">
+<tr><th>re-noise 的時間</th><th class="n">原模型（20 步／1 步）</th><th class="n">遺忘後（20 步／1 步）</th></tr>
+<tr><td>$t=0.3$</td><td class="n">43.95%／42.97%</td><td class="n">0.20%／0.20%</td></tr>
+<tr><td>$t=0.5$</td><td class="n">84.57%／83.20%</td><td class="n">0.59%／0.20%</td></tr>
+<tr><td>$t=0.7$</td><td class="n">96.88%／96.48%</td><td class="n">3.71%／9.96%</td></tr>
+</table></div>
+
+<p>怎麼讀：</p>
+<ul>
+<li><b>遺忘率到位。</b>FGR 由 21.5% 降到 0.8–1.4%，各種步數都一樣。</li>
+<li><b>多步品質到位。</b>4 步以上 RetainFID 在 4.7–5.6。</li>
+<li><b>休眠區被關掉。</b>$t=0.5$ re-noise 後仍是遺忘類別的比例由 84.6% 降到 0.6%。</li>
+<li><b>保留軌跡沒被動到。</b>保留 noise 上的直線度 $S$ 是 1.97 → 2.01；它們的 20 步輸出與原模型的類別一致率是 92.1%。</li>
+<li><b>問題在 1 步。</b>1 步的 RetainFID 是 13.12，而且被改道的軌跡變彎了（遺忘 noise 上的 $S$ 由 3.28 升到 8.09）。下一小節拆解原因。</li>
+</ul>
+
+<figure class="card wide">
+<p class="figtitle">圖 5　同一批遺忘 noise，三種生成方式</p>
+<div class="tri">
+<div><div class="cap">原模型（汽車與卡車）</div><img class="px" alt="原模型對二十四個遺忘 noise 的輸出，都是汽車或卡車。" src="{{IMG:cifar_zf_ref}}"></div>
+<div><div class="cap">遺忘後，20 步</div><img class="px" alt="遺忘後模型用二十步生成同一批 noise，得到清楚的非車輛影像，例如船、飛機與動物。" src="{{IMG:cifar_zf_20}}"></div>
+<div><div class="cap">遺忘後，1 步</div><img class="px" alt="遺忘後模型用一步生成同一批 noise，影像不再是車輛但明顯模糊。" src="{{IMG:cifar_zf_1}}"></div>
+</div>
+<figcaption>20 步時改道後的影像清楚、而且不是車輛。1 步時同樣不是車輛，但是糊的：網路知道「不要去哪」，還沒學準「要去哪一張」。</figcaption>
+</figure>
+
+<figure class="card wide">
+<p class="figtitle">圖 6　CIFAR-10：把遺忘圖加噪到 $t=0.5$ 再走完（遺忘後的模型）</p>
+<div class="imgrow"><div class="labs" style="grid-template-rows:repeat(4,1fr)"><span>遺忘圖</span><span>加噪後</span><span>20 步輸出</span><span>1 步輸出</span></div><img class="px" alt="四排各十六張：遺忘類別的訓練圖、加噪到 t=0.5 的樣子、遺忘後模型二十步的輸出、一步的輸出。輸出多數不再是車輛，但偏模糊。" src="{{IMG:cifar_dormant}}"></div>
+<figcaption>輸出大多不再是車輛，但清晰度不如從純 noise 生成的結果。休眠區的訓練目前只佔每批的四分之一。</figcaption>
+</figure>
+
+<h3>10.3　1 步為什麼落後：診斷與正在跑的實驗</h3>
+<p>把 50,000 個評估 noise 分成「不必改道」（73.5%）與「被改道」（26.5%[[?n-265]]）兩群，分開算 1 步的 RetainFID：</p>
+
+<figure class="card wide" id="chart-diag">
+<p class="figtitle">1 步 RetainFID 的拆解（CIFAR-10，遺忘後的模型）</p>
+<p class="figsub">越短越好。最後一列的樣本數較少（13,232 張），FID 會偏高，只適合看量級。</p>
+<div class="plot"></div>
+</figure>
+
+<ul>
+<li><b>訓練目標本身很好</b>[[?n-targets]]（RetainFID 4.03、FGR 0.53%），所以規則與終點的品質不是瓶頸。</li>
+<li><b>不必改道的 noise 幾乎沒受影響</b>：5.23，原模型在同一批 noise 上的 1 步是 4.81。</li>
+<li><b>差距幾乎全部來自被改道的 26.5%。</b>把這一群的輸出直接換成訓練目標，整體就回到 5.26。</li>
+<li>在被改道的 noise 上，模型 1 步輸出與目標的距離（[[rms|RMS]]）是 0.457；原模型的輸出離同一個目標是 0.496，而學得好的配對大約是 0.04。也就是說網路只往目標靠近了一點點。</li>
+</ul>
+<p>兩個互相競爭的解釋：</p>
+<div class="tw"><table class="d">
+<tr><th></th><th>解釋 A：訓練量不夠</th><th>解釋 B：目標本身難學</th></tr>
+<tr><td style="white-space:nowrap"><b>依據</b></td><td>我們只訓練 3,500 步 × 每批 128，其中被改道的樣本約 9 萬個。RF++ 原訓練是 80 萬步 × 每批 512；[[idu|IDU]] 約 5 萬步 × 每批 256（後者尚未對原文核實）。</td><td>新配對比原配對難：路徑較長（RMS 1.156 對 1.029），noise 與終點的 cosine 只有 0.111（原配對 0.234）。改道項的 loss 在 3,500 步內幾乎是平的（0.0054–0.0056）。短探測把改道比例或學習率調高，距離也只從 0.494 降到 0.46 左右。</td></tr>
+<tr><td style="white-space:nowrap"><b>若成立</b></td><td>拉長訓練，距離會持續下降</td><td>距離停在 0.45 附近，需要改目標的設計</td></tr>
+</table></div>
+<p><b>正在做的事。</b>在新的伺服器上把同一設定拉長到 30,000 步，每 250 步記錄一次「1 步輸出到改道目標的距離」，用它分辨 A 與 B。若是 B，備案是固定配對（每個 noise 的終點在訓練中不變）、加重 $t=0$ 的權重、以及讓終點更貼近原 noise。<b>截至本文撰寫時（12 月 11 日），長訓練的數字還沒有進到共用的分支</b>；結果出來後這一小節需要更新。</p>
+
+<h3>10.4　和既有方法的距離</h3>
+<p>同樣是 CIFAR-10 遺忘兩個類別，[[idu|IDU]] 報告的 1 步 Retain FID 是 5.81、FGR 0.95%（數字尚未對原文核實，設定也不完全相同）。我們的 FGR 相當；RetainFID 要到 4 步（5.63）才達到它 1 步的水準。另一方面，IDU 與 [[uot|UOT-Unlearn]] 都只改端點映射，沒有量直線度與 re-noise；UOT-Unlearn 還用了一個在目標資料上監督訓練的分類器，不符合我們的邊界。10.2 第二張表那樣的中間時間結果，目前沒有其他方法可以比。</p>
+
+<h3>10.5　CelebA-HQ：不做了</h3>
+<p>原計畫的第三個資料集是 CelebA-HQ 256。沒有公開可用的 CelebA-HQ 2-RF 權重，我們自己 reflow 出來的基礎模型品質不夠（1、4、10 步的 FID 是 351、127、83）；這個架構在低精度運算下靠近 $t=0$ 的速度誤差又很大，光是把基礎模型做好就是另一個題目。基礎模型不可靠時，遺忘實驗的結論沒有意義，所以決定停掉，把資源集中在 CIFAR-10。</p>
+</section>
+
+<section>
+<h2 id="s11-open"><span class="num">§11</span>還沒解決的事</h2>
+<ol>
+<li><b>CIFAR-10 的 1 步品質</b>（10.3）。目前最優先。</li>
+<li><b>休眠區內的 1 步端點。</b>MNIST 與 CIFAR-10 都顯示：休眠區內多步積分已經乾淨，但較晚的時間（$t\ge0.5$）1 步端點仍常指向遺忘類別。原因是 barrier 端點在分水嶺兩側不連續，網路把它學成兩邊的平均。</li>
+<li><b>旋度</b>（6.4）。真實 2-RF 沒有嚴格的價格函數；pseudo-potential 與原型庫的半離散價格都是近似。CIFAR-10 的對照表是否單調、旋度多大，還沒量。</li>
+<li><b>終點生成偏離純理論</b>（9.4）。最小安全步長是工程選擇，約四分之一會退回原型。</li>
+<li><b>隸屬判斷仍有門檻</b>（9.2）。規則本身沒有緩衝區或時間窗之類的超參數，但「哪些端點算遺忘」用了 nnPU 分數的門檻。</li>
+<li><b>評估。</b>MNIST 只有「分類器判定比例」這類代理指標，沒有 FID；CIFAR-10 的主結果是單一 seed；單一類別的遺忘、單張圖的遺忘、以及 $\tau=0$ 的對照，在新基礎模型上都還沒跑完。</li>
+<li><b>理論上尚未嚴格化的部分</b>：凍結價格作為零溫度極限的一般情形；$R$ 非凸時算子形式（定理 4）如何挑解。</li>
+</ol>
+</section>
+
+<section>
+<h2 id="s12-gloss"><span class="num">§12</span>名詞表</h2>
+<p>文中虛線底線的詞，依出現順序排列。</p>
+<dl class="gl" id="gloss"></dl>
+</section>
+
+<footer>
+<p>數字來源：理論與 MNIST 來自 <code>1208-unified-theory.md</code>；CIFAR-10 來自 <code>allen</code> 分支 <code>1209-exp/</code> 內的評估結果（截至 2026-12-10）。互動圖是在瀏覽器裡即時計算的玩具模型，不是實驗數據。</p>
+</footer>
+</main>
+</div>
+<div id="tip" role="tooltip" hidden><div class="th"><b></b><span></span></div><div class="tb"></div></div>
