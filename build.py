@@ -52,6 +52,40 @@ for k, uri in images().items():
     body = body.replace(token, uri)
 assert "{{IMG:" not in body
 
+def appendix():
+    import html as H
+    from markdown_it import MarkdownIt
+    md = (THEORY / "1208-unified-theory.md").read_text(encoding="utf-8")
+    cut = md.index("\n## 11. 檔案位置")
+    md = md[:cut]
+    first_nl = md.index("\n"); md = md[first_nl + 1:]          # drop the H1 title; the section has its own heading
+    store = []
+    def hold(prefix):
+        def f(m):
+            store.append(m.group(0)); return f"{prefix}{len(store) - 1:05d}Z"
+        return f
+    md = re.sub(r"`[^`\n]+`", hold("CODEPH"), md)
+    md = re.sub(r"\$\$.+?\$\$", hold("MATHPH"), md, flags=re.S)
+    md = re.sub(r"\$[^$\n]+?\$", hold("MATHPH"), md)
+    md = re.sub(r"CODEPH(\d{5})Z", lambda m: store[int(m.group(1))], md)
+    assert "$" not in re.sub(r"`[^`\n]+`", "", md), "unbalanced $ in appendix"
+    out = MarkdownIt("commonmark", {"html": False}).enable("table").render(md)
+    out = re.sub(r"MATHPH(\d{5})Z", lambda m: H.escape(store[int(m.group(1))], quote=False), out)
+    assert "CODEPH" not in out and "MATHPH" not in out
+    for a, b in (("<h4>", "<h5>"), ("</h4>", "</h5>"), ("<h3>", "<h4>"), ("</h3>", "</h4>"), ("<h2>", "<h3>"), ("</h2>", "</h3>")):
+        out = out.replace(a, b)
+    out = out.replace("<table>", '<div class="tw"><table class="d">').replace("</table>", "</table></div>")
+    for bad in ("/home/", "/tmp/", "/mnt/"):
+        assert bad not in out, bad
+    note = ('<p class="appx-note">以下是 12 月 8 日推導文件 <code>1208-unified-theory.md</code> 的原文，只做了格式轉換，'
+            '省略了最後一節「檔案位置」。它比正文精簡、記號一致（$t=0$ 是 noise），也包含正文沒有展開的證明、MNIST 完整表格、文獻對照與誠實缺口。'
+            '文中提到的 <code>toy/</code> 腳本與 <code>1208-report.md</code> 是我們內部的檔案。數字以 12 月 8 日為準；CIFAR-10 的結果請看正文 §10。</p>')
+    return ('<div class="partbar">附錄</div>\n<section class="appx">\n<h2 id="s13-appendix"><span class="num">附錄</span>原版推導：2-RF Unlearning 的統一數學原理</h2>\n'
+            + note + "\n" + out + "\n</section>\n")
+
+assert body.count("{{APPENDIX}}") == 1
+body = body.replace("{{APPENDIX}}", appendix())
+
 scripts = [
     '<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>',
     '<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>',

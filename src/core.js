@@ -135,8 +135,29 @@ function sci(x){
 
 window.UF = {G: G, $: $, $$: $$, S: S, H: H, tex: tex, fail: fail, stat: stat, sci: sci, ctip: ctip, ctipHide: ctipHide, inits: []};
 
+/* ---------- theme toggle ---------- */
+function themeInit(){
+  var btn = $('#theme-btn'); if (!btn) return;
+  var root = document.documentElement, mq = window.matchMedia('(prefers-color-scheme: dark)');
+  function eff(){ return root.getAttribute('data-theme') || (mq.matches ? 'dark' : 'light'); }
+  function sync(){
+    var d = eff() === 'dark';
+    root.setAttribute('data-theme', d ? 'dark' : 'light');
+    $('span', btn).textContent = d ? '淺色' : '深色';
+    btn.setAttribute('aria-pressed', d ? 'true' : 'false');
+    btn.title = d ? '切換到淺色模式' : '切換到深色模式';
+  }
+  sync();
+  btn.addEventListener('click', function(){
+    root.setAttribute('data-theme', eff() === 'dark' ? 'light' : 'dark');
+    try { localStorage.setItem('uf-theme', root.getAttribute('data-theme')); } catch (e) {}
+    sync();
+  });
+}
+
 /* ---------- boot ---------- */
 function boot(){
+  try { themeInit(); } catch (e) { fail('theme', e); }
   try {
     var gl = $('#gloss');
     if (gl) ORDER.forEach(function(k){

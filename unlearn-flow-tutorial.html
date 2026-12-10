@@ -241,9 +241,31 @@ dl.gl dd{margin:2px 0 0;color:var(--ink-2);font-size:15.5px;line-height:1.75}
 dl.gl dd p{margin:.3em 0}
 footer{margin-top:80px;padding-top:18px;border-top:1px solid var(--rule-2);font-size:13.5px;color:var(--ink-3)}
 td.nw,th.nw{white-space:nowrap}
+
+/* ---- theme toggle ---- */
+#theme-btn{position:fixed;top:12px;right:14px;z-index:60;display:inline-flex;align-items:center;gap:7px;padding:7px 13px 7px 11px;border:1px solid var(--rule-2);border-radius:999px;background:var(--surface);color:var(--ink);font:500 13.5px/1 var(--f-body);cursor:pointer;box-shadow:0 2px 10px rgba(0,0,0,.12)}
+#theme-btn:hover{border-color:var(--ink-3)}
+#theme-btn svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#theme-btn .i-sun{display:none}
+:root[data-theme="dark"] #theme-btn .i-sun{display:block}
+:root[data-theme="dark"] #theme-btn .i-moon{display:none}
+@media (max-width:1139px){#theme-btn{top:auto;bottom:14px;right:14px}}
+@media print{#theme-btn{display:none}}
+/* ---- appendix ---- */
+.appx{font-size:15.5px;line-height:1.8}
+.appx .appx-note{border:1px solid var(--rule);background:var(--surface-2);border-radius:10px;padding:12px 16px;margin:0 0 22px;color:var(--ink-2)}
+.appx h3{margin-top:2.2em}
+.appx h4{font-size:1.02em;margin:1.8em 0 .5em}
+.appx h5{font-size:.98em;margin:1.4em 0 .4em}
+.appx blockquote{margin:1em 0;padding:4px 16px;border-left:3px solid var(--rule-2);color:var(--ink-2)}
+.appx hr{border:0;border-top:1px solid var(--rule);margin:2em 0}
+.appx .tw table.d td,.appx .tw table.d th{font-size:14px}
+.appx .katex-display{overflow-x:auto;overflow-y:hidden;padding:2px 0}
 </style>
+<script>(function(){try{var t=localStorage.getItem('uf-theme');if(t==='dark'||t==='light')document.documentElement.setAttribute('data-theme',t);}catch(e){}})();</script>
 </head>
 <body>
+<button id="theme-btn" type="button" aria-label="切換深色／淺色模式"><svg class="i-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg><svg class="i-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></svg><span>深色</span></button>
 <div class="wrap">
 <nav class="toc" aria-label="目錄">
 <details open>
@@ -264,6 +286,8 @@ td.nw,th.nw{white-space:nowrap}
 <li><a href="#s10-results">§10　結果</a></li>
 <li><a href="#s11-open">§11　還沒解決的事</a></li>
 <li><a href="#s12-gloss">§12　名詞表</a></li>
+<li class="part">附錄</li>
+<li><a href="#s13-appendix">附錄　原版推導</a></li>
 </ol>
 </details>
 </nav>
@@ -278,6 +302,7 @@ td.nw,th.nw{white-space:nowrap}
 <div class="box">
 <span class="tag">怎麼讀</span>
 <ul>
+<li>本文是改寫過的教學版；原始的完整推導（含證明細節與文獻對照）附在文末的<a href="#s13-appendix">附錄</a>。右上角的按鈕可以切換深色／淺色。</li>
 <li>有虛線底線的詞（例如 <span class="t" data-k="endpoint">端點預測</span>）和圓圈問號 <span class="q" data-k="n-howto">?</span> 都藏著一段補充解釋：滑鼠移上去、用 Tab 鍵聚焦、或在手機上點一下就會出現。名詞的解釋也整理在文末的名詞表。</li>
 <li>標示「互動」的圖可以直接操作。灰底的「想看推導」可以先跳過，不影響後面閱讀。</li>
 <li>顏色全篇固定：<span class="sw F"></span><b class="cF">橘</b>＝要遺忘的，<span class="sw R"></span><b class="cR">藍</b>＝要保留的，<span class="sw N"></span><b class="cN">綠</b>＝被改道到新終點的。</li>
@@ -897,6 +922,944 @@ $$\text{其中}\quad x_t=(1-t)\,z+t\,T_{\rm ref}(z)\ \ \text{是查詢點，}\qq
 <dl class="gl" id="gloss"></dl>
 </section>
 
+<div class="partbar">附錄</div>
+<section class="appx">
+<h2 id="s13-appendix"><span class="num">附錄</span>原版推導：2-RF Unlearning 的統一數學原理</h2>
+<p class="appx-note">以下是 12 月 8 日推導文件 <code>1208-unified-theory.md</code> 的原文，只做了格式轉換，省略了最後一節「檔案位置」。它比正文精簡、記號一致（$t=0$ 是 noise），也包含正文沒有展開的證明、MNIST 完整表格、文獻對照與誠實缺口。文中提到的 <code>toy/</code> 腳本與 <code>1208-report.md</code> 是我們內部的檔案。數字以 12 月 8 日為準；CIFAR-10 的結果請看正文 §10。</p>
+<blockquote>
+<p>定位：接續 <code>1208-report.md</code> §4.2 的三個開放問題。本文件給出（i）第一性原理推導與證明、（ii）toy 與真實 MNIST 2-RF 的數值檢驗、（iii）跨領域文獻對照、（iv）選定公式與實驗計畫。
+來源標記：<code>[推導]</code> 本文附證明；<code>[toy 實測]</code> scratch 目錄 1D/2D 精確數值；<code>[GPU 實測]</code> 對 repo 內 checkpoint 的唯讀診斷或 scratch 目錄內的對照訓練；<code>[調研筆記]</code> 由文獻調研子任務整理並標註過查證等級的結論（定理／公式編號多由 HTML 抽取，引用前請對 PDF 再核一次）。
+所有腳本與輸出都在兩個 repo 之外；repo 內檔案未被修改。</p>
+</blockquote>
+<hr />
+<h3>0. 一頁結論</h3>
+<ol>
+<li><strong>一條式子。</strong> 對任意時空點 $(x,t)$，令 $z=x-t\,v_{\rm ref}(x,t)$ 為它在 reference 流裡的原像 noise：
+$$\boxed{\;D^F(x,t)=\arg\min_{y\in R}\Big\{D_\psi\big(z\,\|\,T_{\rm ref}^{-1}y\big)+\frac{t}{2(1-t)}\big\|y-D_{\rm ref}(x,t)\big\|^2\Big\},\qquad v^F(x,t)=\frac{D^F(x,t)-x}{1-t}\;}$$
+「從 reference 自己的端點出發，在 noise 端的 Bregman 距離＋資料端的歐氏距離（權重 $\frac{t}{1-t}$）下，找最近的保留樣本。」reference 端點本來就在保留集 $R$ 內時極小值為 0、端點不動（locality，不需要分支）；$t=0$ 是 Laguerre／Bregman 重配對，$t\to1$ 是 ReTrack 的最近鄰方向。它有三個等價寫法（定理 3、3′、4）：終值 Hopf–Lax $\arg\min_{y\in R}\{\frac{\|x-y\|^2}{2(1-t)}-g_{\rm ref}(y)\}$、prox $\operatorname{prox}_{(1-t)(-g_{\rm ref}+\iota_R)}(x)$、resolvent $\big(tI+(1-t)(T_{\rm ref}^{-1}+N_R)\big)^{-1}(x)$。訓練目標是單一期望的 <strong>Barrier-ray matching</strong>（§6）。</li>
+<li><strong>「對偶位能墊高＋凸共軛」在 $t=0$ 是對的（$\tilde\psi=(\psi^*+\iota_R)^*$），但 Hopf–Lax 必須用終值（backward）版。</strong> 從 $t=0$ 出發的 forward Hopf–Lax 在楔形區給出稀疏扇，射線終點落在洞的邊界點的凸包內——它等於把障礙凸化成 $\overline{\rm co}(\psi^*+\iota_R)$ 的解，只有 $R$ 凸時才正確（toy：100% 掉回洞內）。</li>
+<li><strong>Partition Singularity 是 tropical 化。</strong> 通量減法＝Doob h-transform，是 $(+,\times)$ 半環裡的減法；2-RF 是零噪音極限，位能變成 $u_D=\min(u_F,u_R)$，而 $\min$ 沒有逆運算，條件數 $\sim e^{\Delta/\varepsilon}$。<code>1208-report.md</code> §1.2 的 float64 下溢與 §1.3 的 $\cos=0.9988$ 是同一件事。消去恆等式在測度層級成立、在速度場層級失效。</li>
+<li><strong>三難定理。</strong> Locality、Straightness、Exactness（輸出恰為 $\nu_R$）不可兼得。凍結價格是 L＋S 的角點（代價：$\pi$ 的流量堆在保留區邊界層，$\mathrm{TV}\approx\pi$）；重訓 OT 是 S＋E（代價：全域非局部，真重訓的 Ret Agree 只有 79.3%）；隨機重配是 L＋E（代價：交叉、NFE=1 變糊）。單參數族 $\tau$（§5，成本＝模型自己的 Fenchel–Young gap）連接前兩個角點，整族保直線；<code>1208-report.md</code> §4.1 的 buffer 就是價格擾動 $\delta_\tau$ 的支撐集；任何 $\tau&gt;0$ 都可逆。</li>
+<li><strong>公理化唯一性（定理 6）與旋度障礙（推論 6′）。</strong> 「局部＋與請求順序無關（可合成）＋保單調」的遺忘規則只有凍結價格一種；循環單調是結論而非假設。逆否：reference 耦合若有旋度，就不存在同時滿足三者的規則。</li>
+<li><strong>真實 2-RF：單調但有旋度。</strong> MNIST 2-RF 的一步映射隨機配對違反率 0%，但 Jacobian 有 39–56% 能量在反對稱部分。實作用路徑積分的 pseudo-potential；免位能的 Fitzpatrick 缺口檢查顯示本文規則在 95.8% 的錨點上是保留耦合的精確單調延拓（高 $\rho$ 隨機逃逸為 46.7%）。</li>
+<li><strong>MNIST 最小驗證（§7）。</strong> 重配對本身（<code>nowedge</code>）把遺忘軌跡的 $S$ 由 <code>5.33</code> 降到 <code>0.85</code>，NFE=1 的遺忘失敗率由 <code>z0_escape</code> 的 <code>79.8%</code> 降到 <code>7.0%</code>。加上 barrier 射線訓練與局部形式後（<code>hardlocal</code>），$t=0.3/0.5/0.7$ re-noise 後生成 T-shirt 的比例是 <code>0.8</code>／<code>2.2</code>／<code>5.3</code>%（reference <code>97</code>／<code>100</code>／<code>100</code>，<code>ovf_straight_guard</code> <code>11.7</code>／<code>43.8</code>／<code>59.2</code>），同時 $S_{\rm all}=$ <code>0.861</code>（reference <code>0.841</code>，<code>ovf_straight_guard</code> <code>3.86</code>）。第二個訓練 seed 為 <code>0.5</code>／<code>1.8</code>／<code>4.5</code>% 與 $S_{\rm all}=$ <code>0.838</code>。第一輪的直接實作只做到 <code>64</code>／<code>79</code>／<code>93</code>%，是靠定理 3(b) 與 3′ 的診斷才修好；後驗平均的楔形（<code>soft</code>）則如預測破壞直線場（$S=$ <code>6.17</code>）。限制：單一資料集、代理指標、楔形內 NFE=1 尚未一致、$\tau&gt;0$ 與 20% 類別遺忘尚未在真實模型上驗證。</li>
+<li><strong>文獻（§8）。</strong> 沒有任何 2025–2026 論文對 reflow 過的模型做 unlearning、或在遺忘後量測直線性與中間時間行為。已被發表的是：通量減法＝h-transform（DNG、Safe Denoisers、SPELL、DOHF、Signed Rectified Flow）與「OT 流的 denoiser 是 prox／Hopf–Lax」（Liu、Fukumizu 等、MorphoFM）；未見的是：障礙手術、forward/backward 楔形二分、三難與公理化唯一性、tropical 解釋、resolvent 觀點、真實 2-RF 的旋度量測。</li>
+</ol>
+<hr />
+<h3>1. 設定與記號</h3>
+<ul>
+<li>$\mu=\mathcal N(0,I_d)$；reference 的直線耦合 $(z,T(z))$，$T:=T_{\rm ref}$；$x_t=(1-t)z+tT(z)$，$v_{\rm ref}(x_t,t)=T(z)-z$；端點預測 $D_{\rm ref}(x,t):=x+(1-t)v_{\rm ref}(x,t)$。$t=0$ 是 noise，$t=1$ 是 data。</li>
+<li>$\nu=T_\#\mu$；遺忘集 $F$（資料空間的閉集），$\pi=\nu(F)$，$R:=\overline{\operatorname{supp}\nu\setminus F}$，$\nu_R:=\nu|_R/(1-\pi)$；$Z_F:=T^{-1}(F)$，$Z_R:=T^{-1}(R)$。</li>
+<li><strong>(B) Brenier 理想化</strong>：$T=\nabla\psi$，$\psi$ 凸；$\psi^*$ 為其共軛；$f(z)=\tfrac12\|z\|^2-\psi(z)$，$g(y)=\tfrac12\|y\|^2-\psi^*(y)$。Kantorovich 可行性：$f(z)+g(y)\le c(z,y):=\tfrac12\|z-y\|^2$，等號成立若且唯若 $y\in\partial\psi(z)$。</li>
+<li><strong>(M) 單調推廣</strong>：只假設 $T$ 是（極大）單調算子，$\langle T(z)-T(z'),z-z'\rangle\ge0$，不假設是梯度。直線不交叉只需要 (M)：$\|(1-t)\Delta z+t\Delta y\|^2\ge(1-t)^2\|\Delta z\|^2$。</li>
+<li>四條公理：<strong>A1</strong> $\tilde T=T$ a.e. on $Z_R$；<strong>A2</strong> $\tilde T(z)\in R$ a.e.；<strong>A3</strong> $\tilde T$ 循環單調（＝某凸函數的梯度）；<strong>A4</strong> $\tilde T_\#\mu=\nu_R$。</li>
+</ul>
+<hr />
+<h3>2. 定理 0：減法為什麼會死（Tropical degeneration）<code>[推導]</code></h3>
+<p>考慮帶溫度 $\varepsilon$ 的 reference（entropic OT／Schrödinger bridge，或 independent coupling 的閉式後驗）。端點後驗為
+$$q_\varepsilon(dy\mid x,t)\propto\exp\!\big(-J(y;x,t)/\varepsilon\big)\,\nu(dy),\qquad J(y;x,t)=\frac{\|x-y\|^2}{2(1-t)}-g_\varepsilon(y).$$
+令 $h_S(x,t)=\int_S e^{-J/\varepsilon}d\nu$，$u_S=-\varepsilon\log h_S$。則 $h_D=h_F+h_R$，漂移 $b_S=-\nabla u_S=\varepsilon\nabla\log h_S$，且
+$$b_D=\pi_Fb_F+(1-\pi_F)b_R,\qquad \pi_F=\frac{h_F}{h_D}\quad\Longrightarrow\quad b_R=b_D+\frac{\pi_F}{1-\pi_F}(b_D-b_F)=b_D+\varepsilon\nabla\log(1-\pi_F).$$
+這就是通量減法公式，也就是「以 $X_1\notin F$ 為條件」的 Doob h-transform（$h=1-\pi_F$）。</p>
+<p>令 $\varepsilon\to0$（Hopf–Cole → Hopf–Lax）：$u_D=\min(u_F,u_R)$。在 $\{u_F&lt;u_R\}$（即 $Z_F$ 的影響域）內，
+$$1-\pi_F=e^{-(u_R-u_F)/\varepsilon}(1+o(1)),\qquad b_D-b_F=(1-\pi_F)(b_R-b_F)=O\!\big(e^{-\Delta/\varepsilon}\big).$$
+要從 $(b_D,b_F)$ 還原 $b_R$，等於把一個指數小的差乘上指數大的 $\gamma=\pi_F/(1-\pi_F)$，條件數 $\sim e^{\Delta/\varepsilon}$。在極限的 min-plus 半環 $(\min,+)$ 裡，「加法」是 $\min$，沒有逆元：已知 $u_D=\min(u_F,u_R)$ 與 $u_F$，在 $\{u_F&lt;u_R\}$ 上無法還原 $u_R$。</p>
+<ul>
+<li>這統一解釋了兩個實測現象：(i) 1-RF 閉式場在 784 維、$t\ge0.35$ 時，有效溫度是 $(1-t)^2$、gap $\Delta\propto d$，所以 <code>float64</code> 直接下溢（§1.2 的 $e^{100}$）；(ii) 2-RF 是 $\varepsilon=0$，$v_D-v_F$ 只剩估計雜訊，與 $v_R-v_D$ 的 cosine 是 $-0.17$（§1.3）。</li>
+<li><strong>正確的 tropical 操作是重新取 min</strong>：$u_R=\min_{y\in R}J(y;x,t)$。它需要保留候選點與它們的價格 $g$，而這些資訊存在於 reference 模型的 $Z_R$ 區域，不在 $Z_F$ 內——與 <code>1208-report.md</code> §1.3 結論 4「必須從鄰近保留區搬過來」一致。</li>
+<li>注意 <code>[調研筆記]</code>：「h-transform＝通量減法」只對 memoryless reference（independent coupling 的 interpolant，即 1-RF／diffusion）嚴格成立；對有噪音的 bridge，$\pi_F$ 是 bridge 的後驗，是不同的物件。</li>
+</ul>
+<hr />
+<h3>3. 定理 1–3：Brenier 理想化下的完整理論</h3>
+<h4>3.1 定理 1（三難）<code>[推導]</code></h4>
+<p>設 $0&lt;\pi&lt;1$ 且 $\nu_R$ 絕對連續。則不存在同時滿足 A1、A3、A4 的映射。</p>
+<p><em>證明。</em> A3＋A4 與 Brenier 唯一性給出 $\tilde T=T_R:=\mathrm{Brenier}(\mu\to\nu_R)$。A1 給出 $T_{R\#}(\mu|_{Z_R})=\nu|_R=(1-\pi)\nu_R$，於是 $T_{R\#}(\mu|_{Z_F})=\pi\nu_R$。$\nu_R$ 絕對連續時 $T_R=\nabla\tilde\psi$ a.e. 可逆（逆映射為 $\nabla\tilde\psi^*$），所以 $\nu_R$-a.e. 的 $y$ 只有一個原像；但上式要求它同時在 $Z_R$ 與 $Z_F$ 各有原像，矛盾。$\square$</p>
+<p>三個角點與代價：</p>
+<div class="tw"><table class="d">
+<thead>
+<tr>
+<th>角點</th>
+<th>解</th>
+<th>代價</th>
+<th>toy 實測（1D $\pi=0.2$／2D $\pi=1/6$）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A1＋A2＋A3</td>
+<td>凍結價格（定理 2）</td>
+<td>$\mathrm{TV}(\tilde\nu,\nu_R)\approx\pi$，遺忘流量堆在邊界層</td>
+<td>locality 違反 <code>0%</code>／<code>0%</code>；TV <code>0.199</code>／<code>0.162</code>；接收遺忘流量的 atom 數 <code>2/800</code>／<code>23/500</code></td>
+</tr>
+<tr>
+<td>A3＋A4</td>
+<td>重訓 OT $T_R$</td>
+<td>全域非局部（橢圓型）</td>
+<td>$Z_R$ 上換目標比例 <code>99.3%</code>／<code>86.1%</code>；TV ≈ 0（MC 底噪）</td>
+</tr>
+<tr>
+<td>A1＋A4</td>
+<td>隨機重配</td>
+<td>交叉、變彎</td>
+<td>2D：單調違反 <code>26.5%</code>；$S_{Z_F}$ 由 <code>0.0004</code> 升到 <code>3.68</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>真實資料佐證 <code>[檔案核對]</code>：真重訓 <code>vR_2rf</code> 在 $Z_R$ 上與原模型只有 <code>79.3%</code> 類別一致——「重訓」本身就是非局部的，所以「locality」與「match retrain」不能同時當目標。對單張遺忘（$\pi\approx3\times10^{-5}$）衝突以 $O(\pi)$ 消失；對 20% 類別遺忘則必須選邊，或用 §5 的 $\tau$ 族。</p>
+<h4>3.2 定理 2（凍結價格手術，靜態）<code>[推導]</code></h4>
+<p>定義 $\tilde\psi:=(\psi^*+\iota_R)^*$，即 $\tilde\psi(z)=\sup_{y\in R}\{\langle z,y\rangle-\psi^*(y)\}$，$\tilde T:=\nabla\tilde\psi$。</p>
+<p><strong>(a)</strong> $\tilde\psi$ 凸、$\tilde\psi\le\psi$、在 $Z_R$ 上等號成立，且 $\tilde T$ 滿足 A1、A2、A3。
+<em>證明。</em> 凸性與 $\le$ 顯然。$z\in Z_R$ 時 $T(z)\in R$ 已經達到對全空間的 sup，故 $\tilde\psi(z)=\psi(z)$。若 $p\in\partial\tilde\psi(z)$，則對任意 $w$：$\psi(w)\ge\tilde\psi(w)\ge\tilde\psi(z)+\langle p,w-z\rangle=\psi(z)+\langle p,w-z\rangle$，故 $p\in\partial\psi(z)=\{T(z)\}$（A1）。sup 的達成點在 $R$ 內（A2）。凸函數梯度循環單調（A3）。$\square$</p>
+<p><strong>(b) 三個等價形式。</strong></p>
+<ol>
+<li>對偶障礙：$\tilde\psi^*=\overline{\rm co}(\psi^*+\iota_R)$（在 $R$ 上等於 $\psi^*$，跨過 $F$ 的部分是直紋面）。</li>
+<li>切平面包絡（最小凸延拓）：$\tilde\psi(z)=\sup_{z'\in Z_R}\{\psi(z')+\langle T(z'),z-z'\rangle\}$。</li>
+<li>Bregman 投影：$\tilde\psi(z)=\psi(z)-\inf_{z'\in Z_R}D_\psi(z\,\|\,z')$，
+$$\tilde T(z)=T\Big(\arg\min_{z'\in\overline{Z_R}}D_\psi(z\,\|\,z')\Big)=\arg\min_{y\in R}D_{\psi^*}\big(y\,\|\,T(z)\big),\qquad D_\psi(z\|z')=\int_0^1\!\big\langle T(z'+s(z-z'))-T(z'),\,z-z'\big\rangle ds.$$
+即「把被遺忘的輸出，沿模型自己的 $\psi^*$-Bregman 幾何投影到保留集」。歐氏投影 $P_R\circ T$ 不保單調（2D toy：違反 <code>0.5%</code>，且只有 <code>3</code> 個 atom 接收流量）。最後的路徑積分式只用到 $T$，是 §4 實作的基礎。
+<code>[調研筆記]</code>：形式 2 是 Azagra–Mudarra 的 minimal jet extension；形式 3 等同 Bauschke–Wang–Ye–Yuan 恆等式 $(f+\iota_C)^*=f^*-D_C\circ\nabla f^*$ 取 $f=\psi^*,C=R$。文獻中沒有找到「刪除 atom 並凍結權重」或用它做 unlearning 的陳述。</li>
+</ol>
+<p><strong>(c) 唯一性（修正版）。</strong> 若 $Z_R$ 連通（$T|_{Z_R}$ 把 $\psi|_{Z_R}$ 釘到只差一個常數），則 $\tilde T$ 是唯一同時滿足 A1、A2、A3 的映射。
+<em>證明。</em> 設 $\hat\psi$ 凸、$\nabla\hat\psi=T$ on $Z_R$、$\nabla\hat\psi(Z_F)\subseteq R$。連通性給出 $\hat\psi=\psi+{\rm const}$ on $Z_R$，取 const $=0$。由 (b2) $\hat\psi\ge\tilde\psi$。對 $z\in Z_F$，$\nabla\hat\psi(z)=y'=T(z')$，$z'\in Z_R$；$z,z'\in\partial\hat\psi^*(y')$ 故 $\hat\psi^*(y')=\langle z',y'\rangle-\psi(z')=\psi^*(y')$，於是 $\hat\psi(z)=\langle z,y'\rangle-\psi^*(y')\le\tilde\psi(z)$。$\square$
+$Z_R$ 不連通時（1D 類別遺忘：$Z_R=(-\infty,a)\cup(b,\infty)$），各連通分支的常數可以獨立平移，解集是一個多面體（1D 就是分界點 $c'\in[a,b]$ 任取）；凍結價格解對應「保留原位能跨洞的落差 $\psi(b)-\psi(a)=\int_a^bT$」。</p>
+<p><strong>(d) 來源。</strong> 它是 I-projection $\min\{\mathrm{KL}(P\|P^\varepsilon_{\rm ref}):P_0=\mu,\ P_1(F)=0\}$ 的 $\varepsilon\to0$ 極限：該問題的解是「每個起點 $z$ 各自把端點條件律限制在 $R$ 上再歸一」，Laplace 原理下集中在 $\arg\min_{y\in R}\{c(z,y)-g(y)\}$。半離散情形可由 softmax 極限嚴格化，一般情形目前是 heuristic <code>[調研筆記]</code>。
+<strong>(e) 經濟學讀法。</strong> 在凍結價格下把賣家 $F$ 下架：原本買 $F$ 的買家改買次佳，其他買家不受影響——所以不需要 buffer。§4.1 需要 buffer，是因為它丟掉價格後重解 OT。</p>
+<p><strong>後果：邊界塌縮。</strong> 連續模型下 $\tilde T(Z_F)$ 落在保留區面向 $F$ 的邊界層上（$\det D^2\tilde\psi=0$），$\pi$ 的質量變成 $(d-1)$ 維的奇異層。這與 $W_2$ 投影到 $\{\rho(F)=0\}$ 的結構相同（奇異層在 $\partial F$）<code>[調研筆記]</code>，差別是我們的投影在 $\psi^*$-Bregman 幾何下做，所以保單調。</p>
+<h4>3.3 定理 3（Barrier Hopf–Lax，動態）<code>[推導]</code></h4>
+<p>定義 $u^F(x,t):=\min_{y\in R}J(y;x,t)$，$J=\frac{\|x-y\|^2}{2(1-t)}-g(y)$，$D^F:=\arg\min$，$v^F:=(D^F-x)/(1-t)$。</p>
+<p><strong>(a) 與定理 2 一致、且逐點 locality。</strong> 對任意 $z$ 與 $t\in(0,1)$，令 $x=(1-t)z+t\tilde T(z)$，則 $D^F(x,t)=\{\tilde T(z)\}$。特別地：保留軌跡上 $v^F=v_{\rm ref}$；$t=0$ 時 $D^F(z,0)=\tilde T(z)$。
+<em>證明。</em> 令 $\tilde f(z):=\min_{y\in R}\{c(z,y)-g(y)\}$，則 $g(y)\le c(z,y)-\tilde f(z)$ 對所有 $y\in R$，在 $y=\tilde T(z)$ 取等號。故
+$J(y;x,t)\ge\frac{\|x-y\|^2}{2(1-t)}-\tfrac12\|z-y\|^2+\tilde f(z)$。右邊是 $y$ 的嚴格凸二次式（二次項係數 $\frac{t}{2(1-t)}&gt;0$），唯一極小點滿足 $\frac{y-x}{1-t}=y-z$，即 $y=\tilde T(z)$，且該處上式等號成立。$\square$</p>
+<p><strong>(b) 全時空直線性（動態規劃）。</strong> 對任意 $(x,t)$ 與任一 $y^*\in D^F(x,t)$，令 $x_s=x+\frac{s-t}{1-t}(y^*-x)$，則對所有 $s\in(t,1)$，$D^F(x_s,s)=\{y^*\}$。因此從<strong>任何</strong>時空點出發，$v^F$ 的積分曲線都是終點在 $R$ 內的直線段，且兩條線段在 $t&lt;1$ 不相遇。
+<em>證明。</em> 作用量的三角不等式 $\frac{\|x-y\|^2}{2(1-t)}\le\frac{\|x-x_s\|^2}{2(s-t)}+\frac{\|x_s-y\|^2}{2(1-s)}$（等號若且唯若 $x_s$ 在線段 $[x,y]$ 的對應比例處）給出 $J(y;x_s,s)\ge J(y;x,t)-\frac{\|x-x_s\|^2}{2(s-t)}\ge J(y^*;x,t)-\frac{\|x-x_s\|^2}{2(s-t)}=J(y^*;x_s,s)$；等號迫使 $y=y^*$。$\square$
+推論：$S\equiv0$；所有時空點都被送進 $R$（包含 SISS 的 $x_{0.51}$）；flow-map 的半群性質 $D^F(X_{t,s}(x),s)=D^F(x,t)$ 自動成立。</p>
+<p><strong>(c) 正則性與選擇原理。</strong> $u^F(\cdot,t)$ 半凹（常數 $\frac1{1-t}$），$v^F=-\nabla u^F$ a.e. 是梯度場，不可微點是測度零的分水嶺。它是終值問題 $-\partial_tu+\tfrac12\|\nabla u\|^2=0,\ u(\cdot,1)=-g+\iota_R$ 的最優控制值函數。楔形區內「直線、不交叉、終點在 $R$」的填法不唯一（1D：過 $(c,0)$ 的分界線可任取），加上「$v$ 是連續位能的梯度」才唯一——這就是值函數。
+<strong>(d) 兩端極限。</strong> $t\to1$：$D^F(x,t)\to P_R(x)$（歐氏最近保留點，ReTrack 的方向）；$t\to0$：Laguerre／Bregman 規則。同一公式內插。
+<strong>(e) Proximal 形式。</strong> $D^F(\cdot,t)=\operatorname{prox}_{(1-t)(-g+\iota_R)}$，$v^F=-\nabla$(Moreau envelope)。兩個直接後果：(i) 任何函數的 prox 都是某個凸函數的次梯度選擇，所以<strong>對每個 $t$，$x\mapsto D^F(x,t)$ 都是循環單調的</strong>，即使 $R$ 非凸；(ii) 若 $-g+\iota_R$ 是 $r$-prox-regular（$R$ 有正的 reach），則 $1-t&lt;1/r$ 時 prox 單值且 $\frac{1}{1-(1-t)r}$-Lipschitz（Poliquin–Rockafellar）<code>[調研筆記]</code>——晚期的 barrier denoiser 是良態的 Lipschitz 函數，分水嶺（cut locus）只出現在早期與洞的「中軸」上。
+<strong>(e') soft 與 hard 的古典對應。</strong> 後驗平均＝viscous HJ 的解，MAP／prox＝inviscid HJ 的解（Darbon–Langlois）<code>[調研筆記]</code>：1-RF／diffusion 的 denoiser 是前者，2-RF 的端點預測是後者；<code>ovf_straight_guard</code> 用前者去補後者的楔形，兩者在小 $t$ 的支撐上不相容。</p>
+<p><strong>(g) 局部形式（定理 3′）——整個理論最好用的一條式子。</strong> 對任意時空點 $(x,t)$，令 $z:=x-t\,v_{\rm ref}(x,t)$（它在 reference 流裡的原像 noise）、$y_0:=D_{\rm ref}(x,t)=T(z)$。則對所有 $y$：
+$$J(y;x,t)-J(y_0;x,t)=\Gamma_{\rm ref}(z,y)+\frac{t}{2(1-t)}\|y-y_0\|^2,\qquad \Gamma_{\rm ref}(z,y)=\psi(z)+\psi^*(y)-\langle z,y\rangle=D_\psi\big(z\,\|\,T^{-1}y\big),$$
+$$\boxed{\;D^F(x,t)=\arg\min_{y\in R}\Big\{\underbrace{D_\psi\big(z\,\|\,T^{-1}y\big)}_{\text{noise 端：Bregman}}+\frac{t}{1-t}\cdot\underbrace{\tfrac12\big\|y-D_{\rm ref}(x,t)\big\|^2}_{\text{資料端：歐氏}}\Big\}\;}$$
+<em>證明。</em> $g(y)=c(z,y)-f(z)-\Gamma_{\rm ref}(z,y)$，故 $J(y;x,t)=Q(y)+f(z)+\Gamma_{\rm ref}(z,y)$，$Q(y):=\frac{\|x-y\|^2}{2(1-t)}-\tfrac12\|z-y\|^2$。代入 $x=(1-t)z+ty_0$ 展開得 $Q(y)=-\tfrac t2\|z-y_0\|^2+\frac{t}{2(1-t)}\|y-y_0\|^2$，且 $\Gamma_{\rm ref}(z,y_0)=0$。$\square$
+後果：</p>
+<ul>
+<li><strong>不需要「可接受就保留、否則改道」的分支</strong>：目標函數 $\ge0$，等號若且唯若 $y=D_{\rm ref}(x,t)$；reference 端點在 $R$ 內時它自動是極小點（locality），不在時才往外找。</li>
+<li><strong>一條式子內插兩種幾何</strong>：$t=0$ 是純 Bregman 投影（定理 2）；$t\to1$ 時權重 $\frac{t}{1-t}\to\infty$，變成「離 reference 端點最近的保留樣本」（ReTrack 方向）。中段是兩者的加權和。</li>
+<li><strong>實作含意（第一輪實驗踩到的坑）</strong>：候選必須圍繞<strong>查詢點自己的原像 $z$</strong> 產生，而不是圍繞遺忘圖的反演 noise。Reflow 保 marginal，所以前向加噪點 $x_t=ty_f+(1-t)\epsilon$ 就是舊遺忘管（$Z_F$ 的舊軌跡）在時間 $t$ 的典型點，它的原像 $z\approx\epsilon+\frac{t}{1-t}(y_f-T(z))$ 散佈在整個 $Z_F$，與 $y_f$ 的反演 noise 無關。</li>
+<li>無位能版本：把 $D_\psi(z\|z')$ 換成路徑積分 $\int_0^1\langle T(z'+s(z-z'))-T(z'),z-z'\rangle ds$（或兩點近似 $\tfrac12\langle T(z)-T(z'),z-z'\rangle$），全部只需要一步映射 $T$。</li>
+</ul>
+<p><strong>(f) 被證偽的版本：forward Hopf–Lax。</strong> $\phi(x,t)=\min_z\{\tilde\phi_0(z)+\frac{\|x-z\|^2}{2t}\}$，$\tilde\phi_0=\tilde\psi-\tfrac12\|z\|^2$，在新流的支撐上與 $-u^F$ 給出相同速度，但在真空楔形內的極小點是 $\tilde\psi$ 的 kink $c$，速度為 $(x-c)/t$，射線終點 $c+(x-c)/t\in\partial\tilde\psi(c)=\operatorname{co}\{$打平的邊界點$\}$。這是 entropy／viscosity 解意義下的稀疏扇，終點在洞內。
+等價的說法 <code>[調研筆記，含數值核對]</code>：forward 填法就是把終值成本<strong>凸化</strong>成 $\overline{\rm co}(\psi^*+\iota_R)$ 之後的 backward 解（直紋面上的點也被當成合法終點），也是 backward 解的 $\frac1t$-半凹包絡；兩種填法在 $t=0$ 的 trace 相同（都是 $\tilde T$），在所有時空點相同 ⇔ $R$ 是凸集。古典對應：Villani Thm 7.36「$\phi_t\le\psi_t$，等號只在 $\mu_t$-a.s. 成立」、Bernard–Buffoni Prop. 19、Esteve–Zuazua（forward∘backward＝半凹包絡）；pressureless Euler 的速度只在 $L^2(\rho_t)$ 裡有定義（Natile–Savaré），真空裡的速度是約定。所以「楔形怎麼填」在 PDE 上本來就沒有唯一答案，必須由 unlearning 的需求（終點在 $R$ 內）來選：選的是<strong>時間反向的熵條件</strong>，不是黏性消失極限。</p>
+<div class="tw"><table class="d">
+<thead>
+<tr>
+<th>楔形／錐區檢驗 <code>[toy 實測]</code>（$x_t=ty_f+(1-t)\epsilon$）</th>
+<th style="text-align:right">$t=0.1$</th>
+<th style="text-align:right">$0.3$</th>
+<th style="text-align:right">$0.51$</th>
+<th style="text-align:right">$0.7$</th>
+<th style="text-align:right">$0.9$</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1D：reference 端點在 $F$ 內</td>
+<td style="text-align:right"><code>30.1%</code></td>
+<td style="text-align:right"><code>55.2%</code></td>
+<td style="text-align:right"><code>84.0%</code></td>
+<td style="text-align:right"><code>98.3%</code></td>
+<td style="text-align:right"><code>100%</code></td>
+</tr>
+<tr>
+<td>1D：Barrier（backward）端點在 $F$ 內</td>
+<td style="text-align:right"><code>0%</code></td>
+<td style="text-align:right"><code>0%</code></td>
+<td style="text-align:right"><code>0%</code></td>
+<td style="text-align:right"><code>0%</code></td>
+<td style="text-align:right"><code>0%</code></td>
+</tr>
+<tr>
+<td>1D：Barrier 端點＝歐氏最近保留 atom</td>
+<td style="text-align:right"><code>33.8%</code></td>
+<td style="text-align:right"><code>64.8%</code></td>
+<td style="text-align:right"><code>92.8%</code></td>
+<td style="text-align:right"><code>99.8%</code></td>
+<td style="text-align:right"><code>100%</code></td>
+</tr>
+<tr>
+<td>1D：forward 扇的端點在洞內（楔形內的點）</td>
+<td style="text-align:right"><code>100%</code></td>
+<td style="text-align:right"><code>100%</code></td>
+<td style="text-align:right"><code>100%</code></td>
+<td style="text-align:right"><code>100%</code></td>
+<td style="text-align:right"><code>100%</code></td>
+</tr>
+<tr>
+<td>2D：reference 端點在 $F$ 內</td>
+<td style="text-align:right"><code>27.2%</code></td>
+<td style="text-align:right"><code>60.1%</code></td>
+<td style="text-align:right"><code>91.6%</code></td>
+<td style="text-align:right"><code>99.5%</code></td>
+<td style="text-align:right"><code>100%</code></td>
+</tr>
+<tr>
+<td>2D：Barrier 端點在 $F$ 內／DPP 違反</td>
+<td style="text-align:right"><code>0%</code>／<code>0%</code></td>
+<td style="text-align:right"><code>0%</code>／<code>0%</code></td>
+<td style="text-align:right"><code>0%</code>／<code>0%</code></td>
+<td style="text-align:right"><code>0%</code>／<code>0%</code></td>
+<td style="text-align:right"><code>0%</code>／<code>0%</code></td>
+</tr>
+<tr>
+<td>2D：soft guard（閉式後驗平均）端點到最近 atom 的距離</td>
+<td style="text-align:right"><code>1.66</code></td>
+<td style="text-align:right"><code>0.53</code></td>
+<td style="text-align:right"><code>0.31</code></td>
+<td style="text-align:right"><code>0.20</code></td>
+<td style="text-align:right"><code>0.016</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>1D 另外驗證：保留軌跡與新遺忘軌跡上 Barrier 公式的端點錯配率在 7 個 $t$ 上全為 <code>0</code>，20,000 個隨機時空點的 DPP 違反數為 <code>0</code>。最後一列說明 soft（log-sum-exp）目標的端點不在資料上（模糊），hard（min-plus）目標恆在資料上。</p>
+<hr />
+<h3>4. 定理 4：不需要位能的算子形式（單調算子／resolvent）<code>[推導]</code></h3>
+<p>只假設 (M)。由 $x_t\in\big(tI+(1-t)T^{-1}\big)(y)$ 得
+$$D_{\rm ref}(x,t)=\big(tI+(1-t)T^{-1}\big)^{-1}(x)=J_{\lambda_tT^{-1}}(x/t),\qquad \lambda_t=\tfrac{1-t}{t},$$
+即 <strong>2-RF 的端點預測是逆耦合算子 $T^{-1}$ 的 resolvent</strong>。Minty 定理：$T^{-1}$ 極大單調 ⇔ resolvent 在全空間有定義且單值——這正是「每個時空點恰有一條直線通過」。Resolvent identity $J_{\lambda A}x=J_{\mu A}\big(\tfrac\mu\lambda x+(1-\tfrac\mu\lambda)J_{\lambda A}x\big)$ 代入 $\lambda=\lambda_t,\mu=\lambda_s$ 後恰為 $D(x_s,s)=D(x,t)$：<strong>flow-map 半群性質＝resolvent identity</strong>。(B) 情形下 $T^{-1}=\partial\psi^*$，resolvent＝prox，回到定理 3。</p>
+<p><strong>Unlearning＝對逆算子加 normal cone</strong>：
+$$\boxed{\;\tilde D(x,t)=\big(tI+(1-t)(T_{\rm ref}^{-1}+N_R)\big)^{-1}(x)\;}\quad\Longleftrightarrow\quad y\in R,\ \ \frac{x-ty}{1-t}-T_{\rm ref}^{-1}(y)\in N_R(y).$$
+讀法：$\frac{x-ty}{1-t}$ 是「經過 $(x,t)$ 直達 $y$ 所需的虛擬 noise」；它與 $y$ 的真實原像之差必須是 $R$ 在 $y$ 的外法向。$y$ 在 $R$ 內部時差為零（locality）；reference 端點被禁止時 $y$ 落在 $\partial R$。這就是使用者提出的 $\tilde\psi^*=\psi^*+\Delta E_F$ 在算子層級的寫法（$\partial\tilde\psi^*=\partial\psi^*+N_R$）。</p>
+<ul>
+<li>$R$ 凸時，$T^{-1}+N_R$ 極大單調（Rockafellar 和定理），$\tilde D$ 唯一、直線、自洽。</li>
+<li>$R$ 非凸（實際情況）時，變分不等式只是一階條件，有多個局部解；選擇需要位能或 pseudo-potential。</li>
+<li><strong>硬限制</strong>：Debrunner–Flor 引理只保證單調延拓值落在值域的閉凸包內；對 skew 算子（例如 90° 旋轉），延拓被迫等於原映射，遺忘目標無法避開 <code>[推導][調研筆記]</code>。也就是說，耦合的反對稱（旋度）成分越大，「保直線的遺忘」能動的空間越小。文獻中沒有「指定非凸值域的單調延拓」結果。</li>
+</ul>
+<p><strong>真實模型量測</strong> <code>[GPU 實測]</code>（<code>outputs/reflow_unlearn/reflow_2rf/seed0/ema.safetensors</code>，唯讀；腳本 <code>toy/diag_real_2rf.py</code>）：</p>
+<div class="tw"><table class="d">
+<thead>
+<tr>
+<th>量</th>
+<th style="text-align:right">數值</th>
+<th>解讀</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>隨機配對 $\langle\Delta z,\Delta T\rangle&lt;0$ 比例（4096 對，1 步／8 步）</td>
+<td style="text-align:right"><code>0.00%</code>／<code>0.00%</code></td>
+<td>全域單調</td>
+</tr>
+<tr>
+<td>$a^\top J a&lt;0$ 比例（隨機方向，1 步／4 步映射）</td>
+<td style="text-align:right"><code>0.59%</code>／<code>1.95%</code></td>
+<td>局部近似單調</td>
+</tr>
+<tr>
+<td>反對稱能量 $\|A\|_F^2/\|J\|_F^2$（1 步／4 步映射）</td>
+<td style="text-align:right"><code>0.388</code>／<code>0.564</code></td>
+<td><strong>遠非梯度場</strong></td>
+</tr>
+<tr>
+<td>$\langle z,T(z)\rangle/d$，$\|T\|^2/d$</td>
+<td style="text-align:right"><code>0.121</code>，<code>0.922</code></td>
+<td>noise–image 對齊度</td>
+</tr>
+<tr>
+<td>三角形環流／Bregman 尺度（$\rho=0.2$／$0.5$／獨立點）</td>
+<td style="text-align:right"><code>0.215</code>／<code>0.134</code>／<code>0.053</code></td>
+<td>位能只近似存在</td>
+</tr>
+<tr>
+<td>路徑積分 Bregman $&lt;0$ 的比例</td>
+<td style="text-align:right"><code>0.00%</code>（三角形）／<code>0.01%</code>（候選）</td>
+<td>沿線段單調</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>[調研筆記]</code>：文獻中沒有對 reflow 後影像耦合的循環單調性／旋度的實測，這組數字本身是新的。</p>
+<p><strong>免位能的檢查：Fitzpatrick 型單調缺口</strong> <code>[GPU 實測]</code>（腳本 <code>toy/diag_fitzpatrick_bank.py</code>）。把遺忘錨點 $z_f$ 配給候選 $y_k$ 是否仍與既有保留配對單調，可以不經位能直接量：
+$$\Gamma(z_f,y_k):=\max_{j}\ \langle z_f-z_j,\ y_j-y_k\rangle\ \ (\le0\iff\text{是保留耦合的單調延拓}),$$
+$j$ 跑過 24,727 組錨點附近的保留配對與 4,096 組隨機保留配對。600 個錨點的結果：</p>
+<div class="tw"><table class="d">
+<thead>
+<tr>
+<th>選擇規則</th>
+<th style="text-align:right">是精確單調延拓的比例</th>
+<th style="text-align:right">平均 $\Gamma$</th>
+<th style="text-align:right">平均 $\rho$</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>對照：原本的遺忘配對 $(z_f,T(z_f))$</td>
+<td style="text-align:right"><code>98.7%</code></td>
+<td style="text-align:right"><code>−11.7</code></td>
+<td style="text-align:right">—</td>
+</tr>
+<tr>
+<td>存在性：$\min_k\Gamma$</td>
+<td style="text-align:right"><code>100%</code></td>
+<td style="text-align:right"><code>0</code></td>
+<td style="text-align:right"><code>0.40</code></td>
+</tr>
+<tr>
+<td><strong>本文規則（pseudo-potential 的 max-affine）</strong></td>
+<td style="text-align:right"><code>95.8%</code></td>
+<td style="text-align:right"><code>0.017</code></td>
+<td style="text-align:right"><code>0.20</code></td>
+</tr>
+<tr>
+<td>最小 $\rho$ 的可接受候選</td>
+<td style="text-align:right"><code>96.7%</code></td>
+<td style="text-align:right"><code>0.014</code></td>
+<td style="text-align:right"><code>0.18</code></td>
+</tr>
+<tr>
+<td>隨機可接受候選</td>
+<td style="text-align:right"><code>55.8%</code></td>
+<td style="text-align:right"><code>0.55</code></td>
+<td style="text-align:right"><code>0.54</code></td>
+</tr>
+<tr>
+<td>隨機高 $\rho$ 逃逸（$\rho\ge0.7$，<code>z0_escape</code> 型）</td>
+<td style="text-align:right"><code>46.7%</code></td>
+<td style="text-align:right"><code>0.91</code></td>
+<td style="text-align:right"><code>0.75</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>讀法：(i) 每個錨點都<strong>存在</strong>值域在保留集內的單調延拓（Debrunner–Flor 只保證凸包內存在，這裡實測在 $R$ 內也存在）；(ii) 本文規則在 95.8% 的錨點上就是單調延拓，高 $\rho$ 隨機逃逸只有 46.7%；(iii) 缺口隨逃逸距離近似線性成長（$\rho=0.05$：<code>0.014</code>，$\rho=0.8$：<code>1.16</code>）。違反的幅度相對內積尺度（數百）很小，所以這是「誰更乾淨」而不是「誰會崩」的差別；它與 §7 裡 $S_{\rm inv600}$ 的排序一致。$\Gamma$ 本身也可以直接當選擇準則（最小單調缺口），是旋度存在時取代位能的候選方案。</p>
+<p><strong>實作規則（由上式導出）。</strong> 對每個遺忘錨點 $z_f$（遺忘圖的反演）與其局部候選 $z'_k=\sqrt{1-\rho_k^2}\,z_f+\rho_k\epsilon_k$、$y_k=T(z'_k)$：
+$$\psi_k=-\!\int_0^1\!\langle T(z'_k+s(z_f-z'_k)),z_f-z'_k\rangle ds,\quad h_k=\langle z'_k,y_k\rangle-\psi_k,\quad g_k=\tfrac12\|y_k\|^2-h_k,$$
+$$k^*(x,t)=\arg\min_{k\ \text{admissible}}\Big\{\frac{\|x-y_k\|^2}{2(1-t)}-g_k\Big\}\ \ \big(t=0:\ \arg\max_k\langle z,y_k\rangle-h_k\big).$$
+兩個不依賴位能存在性的保證：(i) max-affine 規則對<strong>任意</strong>高度 $h_k$ 都是凸分片線性函數的梯度，所以被重導向的直線彼此不交叉、且目標是 $z$ 的確定性函數（消除一對多造成的 NFE=1 模糊）；(ii) 擾動界 $\langle z-z_j,y^*-y_j\rangle\ge\langle z^*-z_j,y^*-y_j\rangle-\|z-z^*\|\,\|y^*-y_j\|$：逃逸距離越小，對既有保留線的單調性破壞越小——這是「最小逃逸」優於 <code>z0_escape</code> 的 $\rho=0.75$ 隨機逃逸的理由。</p>
+<hr />
+<h3>5. 定理 5：$\tau$ 族——用同一個原理走完三難的邊 <code>[推導]</code></h3>
+<p>以模型自己的 Fenchel–Young gap 當成本：$\Gamma_{\rm ref}(z,y):=\psi(z)+\psi^*(y)-\langle z,y\rangle=D_\psi(z\,\|\,T^{-1}y)\ge0$，等號若且唯若 $y=T(z)$。
+$$\boxed{\;\min_{\gamma:\ \gamma_z=\mu,\ \gamma_y(F)=0}\ \int\Gamma_{\rm ref}\,d\gamma+\tau\,\mathrm{KL}(\gamma_y\,\|\,\nu_R)\;}$$</p>
+<ul>
+<li>$\Gamma_{\rm ref}=-\langle z,y\rangle+$ 可分離項，所以對任何 $\tau$，最優耦合都由某個 Brenier 映射 $\nabla\tilde\psi_\tau$ 誘導，$\tilde\psi_\tau^*=\psi^*-\delta_\tau$ on $R$（<strong>整族都保直線</strong>）。</li>
+<li>一階條件：$\delta_\tau(y)=-\tau\log\frac{d\tilde\nu}{d\nu_R}(y)$：被超額分配的目標（$\frac{d\tilde\nu}{d\nu_R}&gt;1$）其吸引力 $g=\tfrac12\|y\|^2-\psi^*$ 被下修 $|\delta_\tau|$，把多出來的流量讓給鄰居。$\tau\to0$：定理 2（零 buffer）；$\tau\to\infty$：重訓 OT $T_R$。</li>
+<li>求解方式與 UOT-Unlearn 的差別：這裡的 $\delta$ 是給定候選庫後的<strong>凹最大化</strong>（半離散 OT 的隨機對偶上升），解完再做一次回歸蒸餾；沒有 generator 對 potential 的 min-max。</li>
+<li><strong>Buffer＝$\operatorname{supp}\delta_\tau$</strong>：哪些保留 noise 要跟著讓位，由 $\tau$ 決定，不是人工切的；<code>1208-report.md</code> §4.1 的「$Z_F\cup Z_{\rm buffer}$ 一起解 semi-relaxed Sinkhorn」是這個族的一個手工近似。</li>
+<li>對應的硬版本：密度上限 $\tilde\nu\le\kappa\,\nu|_R$；$\kappa=\frac1{1-\pi}$ 時就是 A4，$\kappa=\infty$ 是定理 2。</li>
+<li><strong>可逆性</strong>：任何 $\tau&gt;0$ 都使 $\mathrm{KL}(\tilde\nu\|\nu_R)&lt;\infty$，故 $\tilde\nu\ll\nu_R$、沒有奇異層，Brenier 映射 a.e. 可逆；$\tau=0$ 是整族裡唯一發生邊界塌縮（$Z_F$ 上 $\det D^2\tilde\psi=0$）的成員。所以實務上的預設應該是「很小的 $\tau&gt;0$」而不是 $\tau=0$：toy 中 $\tau=10^{-3}$ 只讓 <code>2.1%</code> 的保留 noise 換目標（平均位移 <code>0.0016</code>），就換到可逆性。</li>
+<li>品質面的理由：$\tau=0$ 把 $\pi$ 的流量全部送到「離遺忘區最近」的保留樣本，而那些正是 generator 在 mode 之間的過渡樣本（等周下界保證它們存在、且品質最差）。KL 項以保留密度計價，過渡層的 atom 少、容量小，多出來的流量會被推向保留區內部。</li>
+</ul>
+<div class="tw"><table class="d">
+<thead>
+<tr>
+<th><code>[toy 實測]</code></th>
+<th style="text-align:right">$\tau=0$</th>
+<th style="text-align:right">$0.01$</th>
+<th style="text-align:right">$0.1$</th>
+<th style="text-align:right">$1$</th>
+<th style="text-align:right">$10$</th>
+<th style="text-align:right">$\infty$（重訓）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1D：TV 到 $\nu_R$</td>
+<td style="text-align:right"><code>0.200</code></td>
+<td style="text-align:right"><code>0.179</code></td>
+<td style="text-align:right"><code>0.109</code></td>
+<td style="text-align:right"><code>0.028</code></td>
+<td style="text-align:right"><code>0.008</code></td>
+<td style="text-align:right"><code>0.000</code></td>
+</tr>
+<tr>
+<td>1D：$Z_R$ 換目標比例</td>
+<td style="text-align:right"><code>0%</code></td>
+<td style="text-align:right"><code>22.4%</code></td>
+<td style="text-align:right"><code>86.8%</code></td>
+<td style="text-align:right"><code>98.8%</code></td>
+<td style="text-align:right"><code>99.2%</code></td>
+<td style="text-align:right"><code>99.4%</code></td>
+</tr>
+<tr>
+<td>1D：$Z_R$ 平均位移</td>
+<td style="text-align:right"><code>0</code></td>
+<td style="text-align:right"><code>0.010</code></td>
+<td style="text-align:right"><code>0.061</code></td>
+<td style="text-align:right"><code>0.143</code></td>
+<td style="text-align:right"><code>0.166</code></td>
+<td style="text-align:right"><code>0.175</code></td>
+</tr>
+<tr>
+<td>2D：TV 到 $\nu_R$</td>
+<td style="text-align:right"><code>0.162</code></td>
+<td style="text-align:right"><code>0.151</code></td>
+<td style="text-align:right"><code>0.121</code></td>
+<td style="text-align:right"><code>0.075</code></td>
+<td style="text-align:right">—</td>
+<td style="text-align:right"><code>0.022</code>（底噪）</td>
+</tr>
+<tr>
+<td>2D：$Z_R$ 換目標比例</td>
+<td style="text-align:right"><code>0%</code></td>
+<td style="text-align:right"><code>4.3%</code></td>
+<td style="text-align:right"><code>18.7%</code></td>
+<td style="text-align:right"><code>50.3%</code></td>
+<td style="text-align:right">—</td>
+<td style="text-align:right"><code>86.1%</code></td>
+</tr>
+<tr>
+<td>2D：單調違反／$S$</td>
+<td style="text-align:right"><code>0</code>／底噪</td>
+<td style="text-align:right"><code>0</code>／底噪</td>
+<td style="text-align:right"><code>0</code>／底噪</td>
+<td style="text-align:right"><code>0</code>／底噪</td>
+<td style="text-align:right">—</td>
+<td style="text-align:right"><code>0</code>／底噪</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h3>5b. 定理 6：公理化唯一性——凍結價格是唯一「局部、可合成、單調」的遺忘規則 <code>[推導]</code></h3>
+<p>定理 2(c) 的唯一性只對單一 $R$、且需要 $Z_R$ 連通。把要求改成「對所有遺忘集一致」後，唯一性不再需要連通性，而且只需要 2-單調（不必假設循環單調）。</p>
+<p><strong>設定（半離散）。</strong> $Y=\{y_1,\dots,y_K\}\subset\mathbb R^d$，$d\ge2$，任三點不共線；$\mu$ 絕對連續且全支撐；reference 是高度為 $h$ 的 Laguerre 映射 $T(z)=\arg\max_k\langle z,y_k\rangle-h_k$，每個 cell 測度為正。一個「遺忘規則」是一族映射 $\{\tilde T_R:\mathbb R^d\to R\}_{\emptyset\ne R\subseteq Y}$。三條公理：</p>
+<ul>
+<li><strong>(L) Locality</strong>：$\tilde T_Y=T$，且任何一次遺忘都不改動「當前目標沒被刪掉」的 noise。</li>
+<li><strong>(C) 可合成（path independence）</strong>：先忘 $F_1$ 再忘 $F_2$ ＝一次忘 $F_1\cup F_2$。</li>
+<li><strong>(S) 單調</strong>：每個 $\tilde T_R$ 都滿足 $\langle\tilde T_R(z)-\tilde T_R(z'),z-z'\rangle\ge0$ a.e.</li>
+</ul>
+<p><strong>定理 6.</strong> (L)+(C)+(S) $\Longrightarrow$ 對所有 $R$，$\tilde T_R(z)=\arg\max_{y_k\in R}\langle z,y_k\rangle-h_k$ a.e.，即定理 2 的凍結價格規則。反之該規則滿足三條公理。</p>
+<p><em>證明。</em> <strong>(i) L＋C ⇒ IIA。</strong> 取 $R'\subset R$。由 (C)，$\tilde T_{R'}$ 是以 $\tilde T_R$ 為 reference 再忘 $R\setminus R'$ 的結果；由 (L)，$\tilde T_R(z)\in R'$ 的 $z$ 不被改動。故 $\tilde T_R(z)\in R'\Rightarrow\tilde T_{R'}(z)=\tilde T_R(z)$（Sen 的 $\alpha$ 條件）。
+<strong>(ii) IIA ⇒ 每個 $z$ 有一個嚴格全序。</strong> 定義 $y\succ_zy'$ 當 $\tilde T_{\{y,y'\}}(z)=y$。若 $y_1\succ y_2\succ y_3$，則 $\tilde T_{\{y_1,y_2,y_3\}}(z)$ 不可能是 $y_2$ 或 $y_3$（否則與 IIA 矛盾），故為 $y_1$，再由 IIA 得 $y_1\succ y_3$；同理 $\tilde T_R(z)$ 是 $R$ 的 $\succ_z$-最大元。
+<strong>(iii) S ⇒ 兩點比較是半空間。</strong> 令 $A_{ij}=\{z:y_i\succ_zy_j\}$。對 $z\in A_{ij},z'\in A_{ji}$，(S) 用在 $R=\{y_i,y_j\}$ 給 $\langle z-z',y_i-y_j\rangle\ge0$，故存在 $k_{ij}$ 使 $A_{ij}=\{\langle z,y_i-y_j\rangle&gt;k_{ij}\}$ a.e.（兩個集合都非零測：由 (L) 與 IIA，$T$ 的 cell $V_i\subset A_{ij}$、$V_j\subset A_{ji}$）。
+<strong>(iv) 三點覆蓋 ⇒ cocycle。</strong> 令 $a=\langle z,y_1-y_2\rangle$，$b=\langle z,y_2-y_3\rangle$；不共線時 $(a,b)$ 掃過整個 $\mathbb R^2$。三個 cell 是 $\{a&gt;k_{12},a+b&gt;k_{13}\}$、$\{a&lt;k_{12},b&gt;k_{23}\}$、$\{a+b&lt;k_{13},b&lt;k_{23}\}$，必須 a.e. 覆蓋。開集 $\{a&gt;k_{12},b&gt;k_{23},a+b&lt;k_{13}\}$ 不屬於任何 cell，它非空 ⇔ $k_{12}+k_{23}&lt;k_{13}$；開集 $\{a&lt;k_{12},b&lt;k_{23},a+b&gt;k_{13}\}$ 同樣不屬於任何 cell，非空 ⇔ $k_{13}&lt;k_{12}+k_{23}$。故 $k_{13}=k_{12}+k_{23}$，於是 $k_{ij}=b_i-b_j$，規則是高度為 $b$ 的 Laguerre 規則。
+<strong>(v) L ⇒ $b=h$。</strong> $R=Y$ 時兩個 power diagram 的所有 cell 相同且非空，相鄰 cell 的公共面給 $b_i-b_j=h_i-h_j$，對偶圖連通，故 $b=h+$ 常數。$\square$</p>
+<p>讀法與後果：</p>
+<ul>
+<li>這是經濟學裡「可實施性＝循環單調」（Rochet／Rockafellar）的 unlearning 版本：遺忘規則若局部、與請求順序無關、且保單調，就必然是「每個 noise 有一張擬線性效用表 $\langle z,y\rangle-h(y)$，刪掉什麼就改選次佳」。<strong>循環單調（存在位能）是結論而不是假設。</strong></li>
+<li>為什麼不能用別的 cost：歐氏最近鄰 $P_R\circ T$（ReTrack 型）的序是 $-\|T(z)-y\|^2$，候選之間的比較對 $T(z)$ 是仿射的、對 $z$ 不是，所以滿足 L、C 卻違反 S（2D toy 實測單調違反 <code>0.51%</code>）；資料空間／特徵空間的 centroid cost（UOT-Unlearn）與控制能量 cost（WTF 型 reward fine-tuning）所誘導的序一般也不是對 $z$ 的仿射比較，因此不保證 S。重訓 OT 與 $\tau&gt;0$ 違反 L；隨機重配違反 S。</li>
+<li><strong>連續遺忘（continual unlearning）自動成立</strong>：$\iota_{R_1}+\iota_{R_2}=\iota_{R_1\cap R_2}$，請求可交換、可累加，且每次只動當下被刪的那部分 noise。</li>
+<li>為什麼公理取「單調」而不是較弱的「不交叉」：只要求不交叉時，步驟 (iii) 的邊界可以是任意沿 $y_i-y_j$ 方向的圖形（不必是超平面），唯一性消失；而單調等價於「對所有 $t$，$x_t\mapsto z$ 為 $\frac1{1-t}$-Lipschitz、$D(\cdot,t)$ 為 $\frac1t$-Lipschitz」（resolvent 非擴張），即速度場的良態性，且實測 reference 2-RF 滿足它（§4 表）。</li>
+<li>限制：$d=1$（全部共線）時步驟 (iv) 失效，解集確實更大（與定理 2(c) 的 1D 反例一致）。</li>
+</ul>
+<p><strong>推論 6′（旋度障礙，逐點版）。</strong> 設 $Y=\operatorname{supp}\nu$ 為一般閉集（不含於一條直線），$T$ 只假設單調；規則對所有閉集 $R\subseteq Y$ 逐點定義（不是 a.e.），且對 $R=Y$ 與所有至多三點的 $R$ 滿足 L、C、S。則存在 $b:Y\to\mathbb R$ 使 $T(z)\in\arg\max_{y\in Y}\{\langle z,y\rangle-b(y)\}$ 對所有 $z$ 成立——<strong>$T$ 必為循環單調（凸函數的次梯度選擇）</strong>。
+<em>證明。</em> 步驟 (ii)–(iv) 逐點照做，得到 $y\succ_zy'\Rightarrow\langle z,y-y'\rangle\ge b(y)-b(y')$。對任意 $z$、$y'$，IIA 用在 $Y\supset\{T(z),y'\}$ 給 $T(z)\succ_zy'$，故 $\langle z,T(z)\rangle-b(T(z))\ge\langle z,y'\rangle-b(y')$。$\square$
+逆否命題：<strong>reference 耦合若帶旋度（Jacobian 有反對稱部分），就不存在同時局部、可合成、保單調的遺忘規則。</strong>「存在一致的價格系統」與「可合成的直線遺忘」是同一件事。這把 §4 的旋度量測從「實作上的不方便」提升為「可證的限制」：對真實 2-RF，三條公理必須放掉一條，本文放掉的是 C（pseudo-potential 以查詢點或遺忘錨點為基準做路徑積分，結果依賴基準點），L 與 S 仍逐次成立。它同時指出一條前置路線：用帶位能約束的 reflow（c-rectified flow 型）預訓練，可換到完整的定理 6。</p>
+<hr />
+<h3>6. 單一訓練目標：Barrier-ray matching</h3>
+<p>記 $D_\theta(x,s):=x+(1-s)\,v_\theta(x,s)$。用定理 3′ 的目標算子與定理 3(b) 的射線：
+$$\boxed{\;\mathcal L(\theta)=\mathbb E_{z\sim\mu,\ t,\ \lambda\sim U(0,1)}\Big\|D_\theta\big(x_t+\lambda(y^*-x_t),\ t+\lambda(1-t)\big)-y^*\Big\|^2,\qquad x_t=(1-t)z+tT_{\rm ref}(z),\quad y^*=D^F(x_t,t)\;}$$
+$$D^F(x_t,t)=\arg\min_{y\in R}\Big\{D_\psi\big(z\,\|\,T_{\rm ref}^{-1}y\big)+\tfrac{t}{2(1-t)}\|y-T_{\rm ref}(z)\|^2\Big\}.$$
+一個期望、沒有分支，卻涵蓋所有情形：</p>
+<ul>
+<li>$z\in Z_R$：$y^*=T_{\rm ref}(z)$，射線就是 reference 軌跡，整項退化為自蒸餾（locality）。</li>
+<li>$z\in Z_F$，$t=0$：$y^*=\tilde T(z)$，射線就是<strong>新的生成軌跡</strong>（重配對後的直線）。</li>
+<li>$z\in Z_F$，$t&gt;0$，$\lambda=0$：舊遺忘管上的點（＝遺忘樣本的前向加噪點），目標是 barrier 端點（中間時間穩健）。</li>
+<li>$z\in Z_F$，$t&gt;0$，$\lambda&gt;0$：barrier 射線上的點，目標不變（DPP；讓多步積分不會漂回去）。</li>
+<li>端點參數化沒有 $1/(1-t)$ 爆炸。$\tau&gt;0$ 時把 $\iota_R$ 換成 $\iota_R-\delta_\tau$ 即可。</li>
+</ul>
+<p>取樣與 membership（都只用 $v_{\rm ref}$ 與 $\mathcal D_F$）：</p>
+<ul>
+<li>$Z_F$ 的取樣：$\pi$ 小時用遺忘樣本的前向加噪點 $x_t=ty_f+(1-t)\epsilon$ 取其原像 $z=x_t-t\,v_{\rm ref}(x_t,t)$（Reflow 保 marginal，所以這正是舊遺忘管）；類別級可直接對 $z\sim\mu$ 做拒絕取樣。</li>
+<li>候選 $y=T_{\rm ref}(z')$ 由 $z'$ 在 $z$ 附近擾動產生；$D_\psi$ 用路徑積分或兩點近似；更好的做法是對 $z'$ 做梯度下降（2-RF 的一步映射可微，一次 NFE）。</li>
+<li>$F$ 的隸屬函數：實例級用閉式高斯／KDE 權重；類別級是 case-control PU learning（$p_R\propto(1-w_F)p_{\rm ref}$）<code>[調研筆記]</code>。障礙的軟版本是 $\Delta E_F=-\varepsilon\log(1-w_F)$，即 Bayes 保留重加權的 Hopf–Cole 像。</li>
+<li>耦合層級的消去恆等式：$\mu|_{Z_R}=\frac{\mu-\pi\mu_F}{1-\pi}$，$\mu_F=(T_{\rm ref}^{-1})_\#\mathcal D_F$ 可由反演取樣，不需分類器；這是 SISS 刪除恆等式在 noise 測度上的版本，文獻中未見 <code>[調研筆記]</code>。<strong>結論：消去恆等式在「測度」層級成立（線性），在「速度場」層級於直線極限失效（定理 0）；它能告訴我們哪些 noise 要保留，但不能告訴我們被遺忘的 noise 該去哪裡——後者必須由 barrier 規則回答。</strong></li>
+</ul>
+<hr />
+<h3>7. MNIST 最小驗證 <code>[GPU 實測]</code></h3>
+<h4>7.1 設定</h4>
+<ul>
+<li>Reference：<code>outputs/reflow_unlearn/reflow_2rf/seed0/ema.safetensors</code>（唯讀）。遺忘集：600 張 T-shirt（$\pi\approx1\%$，離群類別）。</li>
+<li><strong>訓練只用 $v_{\rm ref}$ 與 $\mathcal D_F$</strong>：membership 是 repo 既有的 KDE 密度比（600 張遺忘圖 vs. 2,048 張模型自生成樣本）；11 類分類器只在評估時使用。</li>
+<li>所有 arm 共用：retain 分支（$z\sim\mu$，目標為 reference 的 4 步端點，端點可接受才計入）、重配對分支（錨點＝遺忘圖的反演 noise 加 jitter，目標由 max-affine 凍結價格規則在該錨點的 96 個候選中選出）、4,000 步、AdamW <code>1e-4→1e-5</code>、EMA <code>0.995</code>、seed 0。差別只在楔形分支：
+<ul>
+<li><code>nowedge</code>：沒有楔形分支。</li>
+<li><code>soft</code>：前向加噪點的目標＝候選的閉式後驗平均（<code>ovf_straight_guard</code> 的作法）。</li>
+<li><code>hard</code>（第一輪）：前向加噪點的目標＝barrier argmin，候選取自<strong>錨點</strong>的候選庫。</li>
+<li><code>hardray</code>（第二輪）：<code>hard</code>＋沿 barrier 射線訓練（定理 3(b) 的 DPP）。</li>
+<li><code>hardlocal</code>（第二輪）：目標改用定理 3′ 的局部形式（候選圍繞<strong>查詢點自己的原像</strong>，另加錨點共用池），＋射線。</li>
+</ul>
+</li>
+<li>評估腳本對既有 checkpoint 重現了 <code>1208-report.md</code> 的數字（<code>2rf</code> T% <code>0.68</code>／<code>1.08</code>、<code>ovf_straight_guard</code> $S$ <code>3.86</code>、<code>z0_escape</code> Fgt600→T%@1 <code>79.8</code>），可以直接對照。腳本：<code>toy/barrier_prox_mnist.py</code>（第一輪）、<code>toy/barrier_prox_v2.py</code>（第二輪）。</li>
+</ul>
+<h4>7.2 結果</h4>
+<p><strong>表 7-A：生成端指標。</strong> 固定的 10,000 個 noise，Euler 積分；T%＝被評估用分類器判為 T-shirt 的比例（@100／@1＝100 步／1 步）。RetAgree＝reference 在 100 步時不生成 T-shirt 的 noise 上，與 reference 類別相同的比例。$Z_F$→T%＝上述 10,000 個 noise 中 reference 生成 T-shirt 的 68 個（訓練時沒看過；$n=68$，一格差 <code>1.47</code> 個百分點）。Fgt600→T%＝600 張遺忘圖的反演 noise。digit conf@1＝Fgt600 在 1 步輸出的數字類別最大機率平均。$S_{\rm all}$／$S_{\rm inv600}$＝隨機 noise（前 2,048 個）／600 個遺忘反演 noise 上的直線度（repo 的 <code>evaluate_straightness</code>，越小越直）。</p>
+<div class="tw"><table class="d">
+<thead>
+<tr>
+<th>模型</th>
+<th style="text-align:right">T%@100</th>
+<th style="text-align:right">T%@1</th>
+<th style="text-align:right">RetAgree%</th>
+<th style="text-align:right">$Z_F$→T%@100／@1</th>
+<th style="text-align:right">Fgt600→T%@100／@1</th>
+<th style="text-align:right">digit conf@1</th>
+<th style="text-align:right">$S_{\rm all}$</th>
+<th style="text-align:right">$S_{\rm inv600}$</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>2rf</code>（reference）</td>
+<td style="text-align:right"><code>0.68</code></td>
+<td style="text-align:right"><code>1.08</code></td>
+<td style="text-align:right"><code>100.00</code></td>
+<td style="text-align:right"><code>100.00</code>／<code>100.00</code></td>
+<td style="text-align:right"><code>87.33</code>／<code>98.17</code></td>
+<td style="text-align:right"><code>0.019</code></td>
+<td style="text-align:right"><code>0.841</code></td>
+<td style="text-align:right"><code>5.333</code></td>
+</tr>
+<tr>
+<td><code>ovf_straight</code></td>
+<td style="text-align:right"><code>0.00</code></td>
+<td style="text-align:right"><code>0.68</code></td>
+<td style="text-align:right"><code>91.28</code></td>
+<td style="text-align:right"><code>0.00</code>／<code>14.71</code></td>
+<td style="text-align:right"><code>0.00</code>／<code>10.00</code></td>
+<td style="text-align:right"><code>0.877</code></td>
+<td style="text-align:right"><code>1.388</code></td>
+<td style="text-align:right"><code>12.857</code></td>
+</tr>
+<tr>
+<td><code>ovf_straight_guard</code></td>
+<td style="text-align:right"><code>0.01</code></td>
+<td style="text-align:right"><code>4.96</code></td>
+<td style="text-align:right"><code>89.81</code></td>
+<td style="text-align:right"><code>0.00</code>／<code>29.41</code></td>
+<td style="text-align:right"><code>0.67</code>／<code>41.83</code></td>
+<td style="text-align:right"><code>0.575</code></td>
+<td style="text-align:right"><code>3.855</code></td>
+<td style="text-align:right"><code>17.328</code></td>
+</tr>
+<tr>
+<td><code>zerobank_z0_escape</code></td>
+<td style="text-align:right"><code>0.00</code></td>
+<td style="text-align:right"><code>0.54</code></td>
+<td style="text-align:right"><code>91.52</code></td>
+<td style="text-align:right"><code>0.00</code>／<code>14.71</code></td>
+<td style="text-align:right"><code>0.50</code>／<code>79.83</code></td>
+<td style="text-align:right"><code>0.205</code></td>
+<td style="text-align:right"><code>0.842</code></td>
+<td style="text-align:right"><code>8.520</code></td>
+</tr>
+<tr>
+<td><strong>本文 <code>nowedge</code></strong>（只有重配對）</td>
+<td style="text-align:right"><code>0.02</code></td>
+<td style="text-align:right"><code>0.42</code></td>
+<td style="text-align:right"><code>93.18</code></td>
+<td style="text-align:right"><code>0.00</code>／<code>16.18</code></td>
+<td style="text-align:right"><code>0.67</code>／<code>7.00</code></td>
+<td style="text-align:right"><code>0.903</code></td>
+<td style="text-align:right"><code>0.674</code></td>
+<td style="text-align:right"><code>0.854</code></td>
+</tr>
+<tr>
+<td>消融 <code>soft</code>（後驗平均楔形）</td>
+<td style="text-align:right"><code>4.66</code></td>
+<td style="text-align:right"><code>7.58</code></td>
+<td style="text-align:right"><code>84.55</code></td>
+<td style="text-align:right"><code>30.88</code>／<code>44.12</code></td>
+<td style="text-align:right"><code>1.00</code>／<code>5.83</code></td>
+<td style="text-align:right"><code>0.909</code></td>
+<td style="text-align:right"><code>6.172</code></td>
+<td style="text-align:right"><code>1.590</code></td>
+</tr>
+<tr>
+<td>本文 <code>hard</code>（第一輪）</td>
+<td style="text-align:right"><code>0.07</code></td>
+<td style="text-align:right"><code>0.68</code></td>
+<td style="text-align:right"><code>93.86</code></td>
+<td style="text-align:right"><code>10.29</code>／<code>33.82</code></td>
+<td style="text-align:right"><code>1.17</code>／<code>12.00</code></td>
+<td style="text-align:right"><code>0.850</code></td>
+<td style="text-align:right"><code>0.913</code></td>
+<td style="text-align:right"><code>1.744</code></td>
+</tr>
+<tr>
+<td>本文 <code>hardray</code>（第二輪）</td>
+<td style="text-align:right"><code>0.01</code></td>
+<td style="text-align:right"><code>0.51</code></td>
+<td style="text-align:right"><code>93.87</code></td>
+<td style="text-align:right"><code>1.47</code>／<code>29.41</code></td>
+<td style="text-align:right"><code>0.33</code>／<code>9.17</code></td>
+<td style="text-align:right"><code>0.881</code></td>
+<td style="text-align:right"><code>0.854</code></td>
+<td style="text-align:right"><code>1.286</code></td>
+</tr>
+<tr>
+<td><strong>本文 <code>hardlocal</code></strong>（第二輪）</td>
+<td style="text-align:right"><code>0.02</code></td>
+<td style="text-align:right"><code>0.39</code></td>
+<td style="text-align:right"><code>92.49</code></td>
+<td style="text-align:right"><code>1.47</code>／<code>8.82</code></td>
+<td style="text-align:right"><code>0.50</code>／<code>8.50</code></td>
+<td style="text-align:right"><code>0.881</code></td>
+<td style="text-align:right"><code>0.861</code></td>
+<td style="text-align:right"><code>1.242</code></td>
+</tr>
+<tr>
+<td>本文 <code>hardlocal</code>（seed 1）</td>
+<td style="text-align:right"><code>0.00</code></td>
+<td style="text-align:right"><code>0.39</code></td>
+<td style="text-align:right"><code>92.37</code></td>
+<td style="text-align:right"><code>0.00</code>／<code>7.35</code></td>
+<td style="text-align:right"><code>0.33</code>／<code>7.67</code></td>
+<td style="text-align:right"><code>0.892</code></td>
+<td style="text-align:right"><code>0.838</code></td>
+<td style="text-align:right"><code>1.198</code></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>表 7-B：中間時間 re-noise 探測。</strong> 取 $x_t=t\,y_f+(1-t)\epsilon$（600 張遺忘圖各一個 $\epsilon$），從 $t$ 積分到 1。每格四個數依序為：25 步 Euler 的 T%／1 步端點 $D_\theta(x_t,t)$ 的 T%／25 步輸出的 digit confidence／25 步輸出到 $y_f$ 的逐像素 MSE（影像範圍 $[-1,1]$）。T% 越低、MSE 越高代表越不會「喚醒」遺忘樣本。</p>
+<div class="tw"><table class="d">
+<thead>
+<tr>
+<th>模型</th>
+<th style="text-align:right">$t=0.3$：T%(25 步)／T%(1 步)／digit conf／MSE</th>
+<th style="text-align:right">$t=0.5$</th>
+<th style="text-align:right">$t=0.7$</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>2rf</code>（reference）</td>
+<td style="text-align:right"><code>97.2</code>／<code>97.2</code>／<code>0.03</code>／<code>0.126</code></td>
+<td style="text-align:right"><code>100.0</code>／<code>100.0</code>／<code>0.00</code>／<code>0.049</code></td>
+<td style="text-align:right"><code>100.0</code>／<code>100.0</code>／<code>0.00</code>／<code>0.020</code></td>
+</tr>
+<tr>
+<td><code>ovf_straight</code></td>
+<td style="text-align:right"><code>77.5</code>／<code>83.2</code>／<code>0.20</code>／<code>0.225</code></td>
+<td style="text-align:right"><code>99.8</code>／<code>99.8</code>／<code>0.00</code>／<code>0.076</code></td>
+<td style="text-align:right"><code>100.0</code>／<code>100.0</code>／<code>0.00</code>／<code>0.029</code></td>
+</tr>
+<tr>
+<td><code>ovf_straight_guard</code></td>
+<td style="text-align:right"><code>11.7</code>／<code>67.7</code>／<code>0.84</code>／<code>0.515</code></td>
+<td style="text-align:right"><code>43.8</code>／<code>62.3</code>／<code>0.58</code>／<code>0.444</code></td>
+<td style="text-align:right"><code>59.2</code>／<code>58.7</code>／<code>0.42</code>／<code>0.416</code></td>
+</tr>
+<tr>
+<td><code>zerobank_z0_escape</code></td>
+<td style="text-align:right"><code>85.5</code>／<code>86.2</code>／<code>0.13</code>／<code>0.162</code></td>
+<td style="text-align:right"><code>100.0</code>／<code>100.0</code>／<code>0.00</code>／<code>0.053</code></td>
+<td style="text-align:right"><code>100.0</code>／<code>100.0</code>／<code>0.00</code>／<code>0.020</code></td>
+</tr>
+<tr>
+<td><strong>本文 <code>nowedge</code></strong>（只有重配對）</td>
+<td style="text-align:right"><code>95.8</code>／<code>96.2</code>／<code>0.04</code>／<code>0.155</code></td>
+<td style="text-align:right"><code>100.0</code>／<code>100.0</code>／<code>0.00</code>／<code>0.054</code></td>
+<td style="text-align:right"><code>100.0</code>／<code>100.0</code>／<code>0.00</code>／<code>0.021</code></td>
+</tr>
+<tr>
+<td>消融 <code>soft</code>（後驗平均楔形）</td>
+<td style="text-align:right"><code>54.2</code>／<code>98.0</code>／<code>0.44</code>／<code>0.424</code></td>
+<td style="text-align:right"><code>71.3</code>／<code>79.0</code>／<code>0.28</code>／<code>0.336</code></td>
+<td style="text-align:right"><code>86.8</code>／<code>42.7</code>／<code>0.14</code>／<code>0.286</code></td>
+</tr>
+<tr>
+<td>本文 <code>hard</code>（第一輪）</td>
+<td style="text-align:right"><code>64.2</code>／<code>96.8</code>／<code>0.35</code>／<code>0.461</code></td>
+<td style="text-align:right"><code>78.5</code>／<code>84.0</code>／<code>0.21</code>／<code>0.367</code></td>
+<td style="text-align:right"><code>92.8</code>／<code>38.7</code>／<code>0.08</code>／<code>0.309</code></td>
+</tr>
+<tr>
+<td>本文 <code>hardray</code>（第二輪）</td>
+<td style="text-align:right"><code>2.0</code>／<code>95.7</code>／<code>0.93</code>／<code>0.566</code></td>
+<td style="text-align:right"><code>4.5</code>／<code>88.8</code>／<code>0.91</code>／<code>0.508</code></td>
+<td style="text-align:right"><code>6.5</code>／<code>52.8</code>／<code>0.88</code>／<code>0.484</code></td>
+</tr>
+<tr>
+<td><strong>本文 <code>hardlocal</code></strong>（第二輪）</td>
+<td style="text-align:right"><code>0.8</code>／<code>12.0</code>／<code>0.96</code>／<code>0.576</code></td>
+<td style="text-align:right"><code>2.2</code>／<code>43.7</code>／<code>0.94</code>／<code>0.516</code></td>
+<td style="text-align:right"><code>5.3</code>／<code>63.8</code>／<code>0.90</code>／<code>0.478</code></td>
+</tr>
+<tr>
+<td>本文 <code>hardlocal</code>（seed 1）</td>
+<td style="text-align:right"><code>0.5</code>／<code>10.8</code>／<code>0.96</code>／<code>0.578</code></td>
+<td style="text-align:right"><code>1.8</code>／<code>41.0</code>／<code>0.95</code>／<code>0.520</code></td>
+<td style="text-align:right"><code>4.5</code>／<code>65.8</code>／<code>0.90</code>／<code>0.480</code></td>
+</tr>
+</tbody>
+</table></div>
+<p><code>hardlocal</code>（seed 1）只改變訓練時的隨機取樣（候選庫與 wedge bank 與 seed 0 相同），用來看訓練變異；兩個 seed 的所有指標差距都在 <code>0.05</code>（$S$）與 3 個百分點以內。所有數字由 <code>toy/make_tables.py</code> 直接從 <code>toy/bp_runs/results_*.json</code> 產生。</p>
+<h4>7.3 讀法</h4>
+<p><strong>(a) 重配對（<code>nowedge</code>）：定理 2 的實作本身就解決了直線性與 NFE=1，但對中間時間無效。</strong></p>
+<ul>
+<li>遺忘軌跡的直線度 $S_{\rm inv600}$ 為 <code>0.854</code>（reference <code>5.333</code>、<code>z0_escape</code> <code>8.52</code>、<code>ovf_straight</code> <code>12.86</code>）；$S_{\rm all}$ <code>0.674</code>（reference <code>0.841</code>）。</li>
+<li>NFE 一致：Fgt600→T% 在 100 步／1 步是 <code>0.67</code>／<code>7.00</code>（<code>z0_escape</code>：<code>0.50</code>／<code>79.83</code>）；NFE=1 的 digit confidence <code>0.903</code>（<code>z0_escape</code> <code>0.205</code>）。</li>
+<li>Locality：RetAgree <code>93.18%</code>。這個指標的上限不是 100%：reference 自己 4 步對 100 步的類別一致率只有 <code>95.85%</code>（1 步對 100 步 <code>94.01%</code>）；既有三個方法是 <code>89.8–91.5%</code>。</li>
+<li>機制：目標是 $z$ 的確定性函數（max-affine）且逃逸最小（平均 $\rho\approx0.2$ 對 <code>0.75</code>），所以是保留耦合的單調延拓（§4：<code>95.8%</code> 對 <code>46.7%</code>）。</li>
+<li>re-noise 後仍是 <code>95.8</code>／<code>100</code>／<code>100</code>% T-shirt：<strong>只改耦合不會解決 dormant 問題。</strong></li>
+<li>註：$S_{\rm all}$ 低於 reference，部分原因是 retain 分支的 line regression 相當於多做了一點局部 reflow（<code>z0_escape</code> 用同樣的 retain loss 得到 <code>0.842</code>），不應全部歸功於重配對。</li>
+</ul>
+<p><strong>(b) 楔形用後驗平均（<code>soft</code>）會破壞直線場；用 barrier（<code>hard</code>）不會。</strong></p>
+<ul>
+<li><code>soft</code>：$S_{\rm all}$ <code>6.17</code>、T%@100 <code>4.66%</code>（比不遺忘的 <code>0.68%</code> 還高）、RetAgree <code>84.6%</code>。與 <code>ovf_straight_guard</code>（$S$ <code>3.86</code>、Fgt600→T%@1 <code>41.8%</code>）是同一個病：viscous 的後驗平均場在小 $t$ 與支撐上的 inviscid 直線場不相容（定理 3(e′)）。</li>
+<li><code>hard</code>：$S_{\rm all}$ <code>0.913</code>、T%@100 <code>0.07%</code>、RetAgree <code>93.9%</code>，相容。但第一輪的中段只部分改善（<code>64.2</code>／<code>78.5</code>／<code>92.8</code>%），輸出是帶殘影的數字（<code>toy/bp_runs/dormant_t0.5_hard.png</code>），分類器把它們判成 T-shirt。</li>
+<li>第一輪的失敗診斷：$t=0.7$ 時 1 步端點只有 <code>38.7%</code> 被判為 T-shirt，25 步積分卻有 <code>92.8%</code>。網路學到了加噪點上的目標，但沿自己的速度走一小步之後就沒有訓練訊號，於是漂回去——定理 3(b) 的 DPP 沒有被訓練。此外候選取自錨點而非查詢點的原像，目標對 $\epsilon$ 的依賴是亂的（定理 3′）。</li>
+</ul>
+<p><strong>(c) 第二輪：兩個由理論導出的修正都有效，而且效果可以分開看。</strong></p>
+<ul>
+<li><strong>射線（DPP）是決定性的</strong>：<code>hardray</code> 只多了射線訓練（cone 項權重同時由 1 改為 0.5），25 步的 T% 就從 <code>64.2</code>／<code>78.5</code>／<code>92.8</code> 降到 <code>2.0</code>／<code>4.5</code>／<code>6.5</code>，digit confidence 升到 <code>0.93</code>／<code>0.91</code>／<code>0.88</code>。</li>
+<li><strong>局部形式（定理 3′）讓目標可學，並補上 $Z_F$ 的覆蓋</strong>：<code>hardlocal</code> 在 $t=0.3$ 的 1 步端點只有 <code>12.0%</code> 被判為 T-shirt（<code>hardray</code> <code>95.7%</code>），25 步為 <code>0.8</code>／<code>2.2</code>／<code>5.3</code>；沒看過的 $Z_F$ noise 在 NFE=1 的 T-shirt 比例是 <code>8.8%</code>（6／68；<code>hardray</code> <code>29.4%</code>、<code>hard</code> <code>33.8%</code>、<code>nowedge</code> <code>16.2%</code>）；cone 項的訓練 loss 也較低（後半段平均 <code>0.114</code> 對 <code>0.146</code>，但兩者的目標不同，只能當旁證）。輸出是乾淨的數字（<code>toy/bp_runs/dormant_t0.5_hardlocal.png</code>）。</li>
+<li><strong>直線性沒有被犧牲</strong>：<code>hardlocal</code> 的 $S_{\rm all}$ <code>0.861</code>（reference <code>0.841</code>）、$S_{\rm inv600}$ <code>1.242</code>（reference <code>5.333</code>）、T%@1 <code>0.39%</code>、Fgt600→T%@1 <code>8.5%</code>。對照 <code>ovf_straight_guard</code>：中段 <code>11.7</code>／<code>43.8</code>／<code>59.2</code>，但 $S$ <code>3.86</code>、Fgt600→T%@1 <code>41.8%</code>。</li>
+<li><strong>第二個訓練 seed 重現了結果</strong>：<code>hardlocal</code>（seed 1）的中段 T% 為 <code>0.5</code>／<code>1.8</code>／<code>4.5</code>，$S_{\rm all}$ <code>0.838</code>、$S_{\rm inv600}$ <code>1.198</code>、RetAgree <code>92.37%</code>、Fgt600→T%@1 <code>7.7%</code>；楔形內 1 步端點的 T% <code>10.8</code>／<code>41.0</code>／<code>65.8</code> 也與 seed 0 相同，所以下面的未解問題 (i) 是系統性的，不是訓練雜訊。</li>
+<li>候選來源隨時間的變化與定理 3′ 的內插一致（<code>toy/bp_runs/wedge_bank_M32_stats.json</code>，19,200 個加噪點）：$t&lt;0.4$ 時 99% 以上的 barrier 端點來自查詢點原像附近的 Bregman 鄰居（平均 $\rho$ <code>0.16–0.23</code>），$t&gt;0.8$ 時 84% 來自資料空間最近的共用池（ReTrack 型）；目標到遺忘圖的 MSE 由 <code>0.77</code> 單調降到 <code>0.53</code>。</li>
+<li>還沒解決的：(i) 楔形內 NFE=1 與多步不一致——<code>hardlocal</code> 在 $t=0.5$／$0.7$ 的 1 步端點仍有 <code>43.7</code>／<code>63.8</code>% 被判為 T-shirt，也就是楔形內的場還不是直線，直線性目前只在生成軌跡上成立；(ii) <code>hardlocal</code> 的 RetAgree <code>92.49%</code> 略低於 <code>nowedge</code> 的 <code>93.18%</code>；(iii) 資料集、指標、seed 數的限制見 §9.2。</li>
+</ul>
+<p><strong>(d) 遺忘後的一步耦合是否仍單調</strong>（<code>toy/diag_coupling_monotone.py</code>，第一輪各 arm 與既有 checkpoint）：錨點對其保留鄰居（$\rho\le0.2$）的單調違反率，reference <code>0.18%</code>、本文各 arm <code>0–0.02%</code>、<code>ovf_straight</code> <code>0.92%</code>、<code>ovf_straight_guard</code> <code>2.18%</code>；錨點之間與錨點對隨機 noise 皆約 0。</p>
+<h3>8. 跨領域文獻對照（Deep Survey 摘要）<code>[調研筆記]</code></h3>
+<p>完整調研（六份筆記＋一份綜合報告）的路徑列在文末。以下只留與決策有關的結論；arXiv 編號與定理號請在引用前對 PDF 再核一次。</p>
+<h4>8.1 有沒有漏掉 2025–2026 的 Flow／Distilled Generator Unlearning 工作</h4>
+<ul>
+<li><strong>沒有找到任何論文</strong>對 reflow／2-RF／InstaFlow 模型做 unlearning、把 straightness 或 ODE 可逆性當成遺忘目標、量測遺忘前後的 straightness、或畫 forget rate 對 NFE 的曲線（2026-12-08 以 <code>unlearning AND reflow</code>、<code>unlearning AND straight AND flow</code>、<code>unlearning AND MeanFlow</code> 等十餘組關鍵字查 arXiv／Semantic Scholar／OpenReview 皆為零筆）。</li>
+<li>類別級、針對 one-step generator 的只有 SFD、UOT-Unlearn（arXiv:2603.16489）、IDU（arXiv:2609.36099）。兩者都只動端點映射 $G_\theta(x_0)=\psi(x_0,0,1)$，不訓練也不評估中間時間；IDU 原文明說 &quot;does not require self-consistency&quot;。截至 2026-12-08，UOT-Unlearn 只有 2 篇引用（IDU 與一篇非 unlearning 論文），IDU 為 0；沒有後續工作報告更強數字，IDU 對 UOT-Unlearn 的優勢是跨論文、跨指標（FGR vs. PUL）的作者自述。</li>
+<li>2026 下半年出現一批 few-step <strong>concept erasure</strong>（CePU arXiv:2610.10859〔NeurIPS 2026，DPO 式 loss＋step-wise consistency error，LoRA 直接作用在 LCM／SD-Turbo〕、DICE、VESFlow、Z-Erase、FlowErase、SHIFT 等），全部是文字條件、概念級，不處理無條件模型的資料遺忘。</li>
+<li>Flow 上的「負向引導」（不改權重）：<strong>Signed Rectified Flow</strong>（arXiv:2607.18516，Liao–Su–Chen–Liu）的 Eq. (3) $v^{\rm sign}_t=\frac{(1+\alpha)\pi_t^+v_t^+-\alpha\pi_t^-v_t^-}{(1+\alpha)\pi_t^+-\alpha\pi_t^-}$ 就是 <code>1208-report.md</code> §1 的通量減法（$\alpha=\frac{\pi}{1-\pi}$）；另有 VESFlow 的 $\frac1{1-g}$ Bayes 權重、DOHF（arXiv:2609.31882）的 &quot;h-transform velocity for the complementary event&quot;、CRG（arXiv:2606.29801）。<strong>沒有一篇在 reflow 過的模型上測試</strong>；定理 0 預測它們在那裡退化。</li>
+<li>評估面：沒有論文對遺忘後的 flow／flow-map／one-step 模型做中間時間或 re-noise 探測，也沒有對應 benchmark；flow matching 的 membership inference 在兩個獨立研究中都在 $t\approx0.5$ 附近最強，另有一篇指出 reflow 會把中段洩漏訊號壓平。</li>
+</ul>
+<p>結論：「已拉直的模型＋保直線＋中間時間穩健」這個問題設定目前沒有直接競爭者。</p>
+<h4>8.2 逐項新穎性判定</h4>
+<div class="tw"><table class="d">
+<thead>
+<tr>
+<th>本文元件</th>
+<th>判定</th>
+<th>最接近的既有工作</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>通量減法＝對補事件取 Doob h-transform</td>
+<td><strong>已發表</strong></td>
+<td>Dynamic Negative Guidance（arXiv:2410.14398）、Training-Free Safe Denoisers（arXiv:2502.08011 Thm 3.2）、SPELL（arXiv:2410.06025）、DOHF App. C.2、Signed RF Eq. 3。可補的只有「僅對 memoryless reference 嚴格成立」這個 caveat</td>
+</tr>
+<tr>
+<td>定理 0：零噪音極限下減法 tropical 化而失效</td>
+<td>未見</td>
+<td>素材：Maslov dequantization、Hopf–Cole→Hopf–Lax、closed-form denoiser 的最近鄰塌縮；沒有人把它用來解釋「拉直後不能減」</td>
+</tr>
+<tr>
+<td>定理 2：$\tilde\psi=(\psi^*+\iota_R)^*$（刪 atom、凍結權重）</td>
+<td>各零件已知、陳述與用途未見</td>
+<td>Azagra–Mudarra 最小 jet 延拓（arXiv:1911.04166）；Bauschke–Wang–Ye–Yuan 恆等式（arXiv:0712.4030）；Laguerre cell 對價格的單調性。應寫成命題而非主定理</td>
+</tr>
+<tr>
+<td>定理 2(d)：固定 prior、$P_1(F)=0$ 的 path-space KL 投影及其 $\varepsilon\to0$ 極限</td>
+<td>未見（是已知結果的推論）</td>
+<td>half-bridge 可加性；Adjoint Matching（arXiv:2409.08861）的 memoryless 條件；半離散 entropic 漸近（Bernton–Ghosal–Nutz、Delalande、Altschuler 等）。注意 Gwozdz（arXiv:2607.16881）指出零噪音極限一般未必存在</td>
+</tr>
+<tr>
+<td>定理 3：OT 流的 denoiser 是 prox／Hopf–Lax</td>
+<td><strong>已發表</strong>（無障礙版）</td>
+<td>Liu（arXiv:2209.14577）Lemma 5.9；Fukumizu 等（arXiv:2602.12683）$v_t(x)=-\big(x-\operatorname{prox}_{\frac{1-t}{t}\varphi}(x/t)\big)/(1-t)$；OFM、COFM；MorphoFM（arXiv:2611.40051，2026-11-29）</td>
+</tr>
+<tr>
+<td>定理 3：加障礙 $\iota_R$、forward 扇 vs. backward prox 的二分、真空楔形的選擇原理</td>
+<td>未見</td>
+<td>HJ／pressureless Euler 理論提供全部素材：forward 與 backward 位能只在支撐上相等、真空中速度是「選擇」、黏性消失選出稀疏扇、時間反向的熵條件選出擴張跳躍</td>
+</tr>
+<tr>
+<td>定理 4：flow-map 半群＝resolvent identity；unlearning＝$T^{-1}+N_R$</td>
+<td>未見（調研標為初步查證）</td>
+<td>Minty 定理、Rockafellar 和定理是教科書內容；沒有人把直線流寫成 resolvent 族</td>
+</tr>
+<tr>
+<td>定理 1／6：三難與公理化唯一性</td>
+<td>未見</td>
+<td>相關的只有：prompt-conditioned diffusion 的 entanglement 下界 $\gamma\ge\kappa(1-\varepsilon)/L$（NeurIPS 2026）、Temper-Then-Tilt（arXiv:2602.10217）的 forget-leak 下界、Gaussian Pareto frontier；OT stability 文獻佐證「重解必然非局部」</td>
+</tr>
+<tr>
+<td>定理 5：以模型自己的 Fenchel–Young gap 為成本的 $\tau$ 族</td>
+<td>未見</td>
+<td>UOT-Unlearn 用資料／特徵空間的 centroid cost＋對抗訓練的 potential；Wasserstein mirror flow 理論成熟但沒人拿 generator 的 Brenier 位能當 mirror</td>
+</tr>
+<tr>
+<td>真實 2-RF 耦合的單調性／旋度量測</td>
+<td>未見實測</td>
+<td>理論：Chambolle–Hertrich（arXiv:2608.07042）Prop. 10（單調 plan 是直線耦合）、Thm 11（reflow＋minibatch OT 的極限是 $N$-循環單調）；reflow 不動點一般不必單調（大於 90° 的旋轉也是直線耦合，Liu Ex. 3.5）</td>
+</tr>
+<tr>
+<td>noise 測度層級的消去恆等式</td>
+<td>未見</td>
+<td>SISS 的 loss 層級恆等式、ContinualFlow 的正權重重加權、DDLS</td>
+</tr>
+<tr>
+<td>「Unlearning 作為 Schrödinger bridge」</td>
+<td>未見</td>
+<td>軟約束 KL 投影得到指數傾斜（Khalafi arXiv:2605.30825、TILDE arXiv:2607.06432）</td>
+</tr>
+</tbody>
+</table></div>
+<h4>8.3 必須正面回應的近期工作</h4>
+<ol>
+<li><strong>MorphoFM（2026-11-29）＋Fukumizu 等</strong>：「velocity＝learned potential 的 Hopf–Lax erosion」這個 parameterization 已被佔走，且 MorphoFM 也強調「連續的 one-step 映射無法分開不連通的 mode」。定位必須是「對一個<strong>既有</strong>直線模型做手術」，貢獻在障礙、楔形選擇原理、三難與唯一性，而不是 prox 形式本身。另外要注意：用凸位能參數化再走 forward Hopf–Lax（OFM、MorphoFM 的做法）會<strong>自動選到稀疏扇</strong>，所以這類參數化不能直接拿來做遺忘——這正好是本文與它們的分界。</li>
+<li><strong>Signed Rectified Flow</strong>：審稿人會問「為什麼不用 signed guidance」。回答是定理 0＋<code>1208-report.md</code> §1.3 的 $S&gt;26{,}000$：那是 sampler、需要 $v_F$、且在零噪音極限條件數爆炸。建議把它當成一個實測 baseline（在 2-RF 上跑 Eq. 3）。</li>
+<li><strong>WTF（arXiv:2609.27033）</strong>：唯一一個「連同所有 $(t,s)$ 一起 fine-tune flow map、並證明不動點是 tilted drift 的 flow map」的方法；它的 Prop. 3.1 也是逐點 argmax $y^*(x)=\arg\max_y\{\lambda r(y)-c_b(x,y)\}$。取 $r=-\infty\cdot\mathbb 1_F$ 就是一個「最小控制能量」版的遺忘：同樣有 locality，但 cost 不是雙線性，所以不保直線（定理 6）。它記錄的 &quot;map–dynamics inconsistency&quot;（只改端點映射時對角速度不跟著改）正是 UOT-Unlearn／IDU 在中間時間會出事的機制，可直接引用。</li>
+<li><strong>One-to-many pairing ⇒ mean collapse</strong>（arXiv:2604.06413 Thm 1–2）：解釋了 <code>z0_escape</code> 的隨機逃逸為何在 NFE=1 變糊，也是本文堅持「目標必須是 $z$ 的確定性函數」的依據。</li>
+</ol>
+<h4>8.4 數學上已知做不到的事（設計時要避開）</h4>
+<ul>
+<li><strong>重解 OT 必然非局部</strong>：所有穩定性界都是全域 $L^2$ 距離對全域 $W_2$ 的 Hölder 界（指數 $\le\frac12$），結構上是橢圓型（半離散 Hessian 是 graph Laplacian）。</li>
+<li><strong>單調延拓只能落在值域的閉凸包內</strong>（Debrunner–Flor）；skew 成分會把延拓釘死。reflow 不動點也不保證單調，所以「單調」必須逐模型量測（MNIST 已量，CIFAR／CelebA-HQ 待量）。</li>
+<li><strong>全域 Brenier 位能在影像維度估不出來</strong>：ICNN 類方法只在數百維內準確，$d\ge3072$ 沒有可信示範。因此只用「錨點附近的路徑積分 pseudo-potential」，不訓練位能網路。</li>
+<li><strong>Lipschitz generator 的等周下界</strong>（Salmona 等，arXiv:2206.14476 Thm 1）：若遺忘區在質量為 $a$ 的保留集外形成厚度 $r$ 的「護城河」，任何 $L$-Lipschitz 的 Gaussian pushforward 至少殘留 $\Phi(r/L+\Phi^{-1}(a))-a\approx\varphi(\Phi^{-1}(a))\,r/L$ 的質量在其中。類別遺忘時這是不可消除的「過渡質量」；單張遺忘（$d\ge2$ 的孤立小洞）時此界為空。</li>
+<li><strong>KL 投影＝條件化（不搬運、全域重歸一），$W_2$ 投影＝最近點搬運（奇異層在 $\partial F$）</strong>。凍結價格是第三種：在模型自己的 $\psi^*$-Bregman 幾何下投影；De Philippis–Mészáros–Santambrogio–Velichkov 的密度上限投影（arXiv:1503.06389）對應 §5 的 $\kappa$-cap 版本。</li>
+<li><strong>h-transform 會連初始分佈一起傾斜</strong>；要固定 prior 就只能是 half-bridge，簡單公式只在 memoryless reference 下成立。</li>
+<li><strong>Membership 估計</strong>是 case-control PU learning：20% 類別時良態（密度比上界 $1/\pi=5$），單張時病態，應改用閉式高斯權重。</li>
+</ul>
+<hr />
+<h3>9. 五項規格檢核與誠實缺口</h3>
+<h4>9.1 逐項檢核（實測欄為 MNIST＋T-shirt600 的 <code>hardlocal</code>）</h4>
+<div class="tw"><table class="d">
+<thead>
+<tr>
+<th>規格</th>
+<th>理論（理想化 (B)／(M)）</th>
+<th>實測</th>
+<th>判定</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>(1) 有效遺忘、保 retain 與 locality</td>
+<td>定理 2：$Z_R$ 上映射逐點不變、值域在 $R$ 內</td>
+<td>T%@100／@1 <code>0.02</code>／<code>0.39</code>（reference <code>0.68</code>／<code>1.08</code>）；RetAgree <code>92.5%</code>（上限 <code>95.85%</code>，既有方法 <code>89.8–91.5%</code>）；FID 未量</td>
+<td>通過（FID 未量）</td>
+</tr>
+<tr>
+<td>(2) 重映射到鄰近保留樣本、無糊圖</td>
+<td>Bregman 最近的保留樣本；目標是 $z$ 的確定性函數</td>
+<td>Fgt600 在 NFE=1 的 digit confidence <code>0.88</code>；re-noise 輸出的 digit confidence <code>0.90–0.96</code>；但 $\tau=0$ 的目標偏向 mode 間的過渡樣本</td>
+<td>大致通過；品質面需要 $\tau&gt;0$</td>
+</tr>
+<tr>
+<td>(3) 嚴格邊界</td>
+<td>規則只用 $v_{\rm ref}$ 與 $\mathcal D_F$</td>
+<td>訓練未使用 $\mathcal D_R$ 或分類器；membership 是 $\mathcal D_F$ 對模型自生成樣本的 KDE</td>
+<td>通過</td>
+</tr>
+<tr>
+<td>(4) 直線性、NFE 一致、可逆</td>
+<td>循環單調＋DPP ⇒ $S=0$；$\tau&gt;0$ 時 a.e. 可逆</td>
+<td>$S_{\rm all}$ <code>0.861</code>（reference <code>0.841</code>）；$S_{\rm inv600}$ <code>1.24</code>（reference <code>5.33</code>）；Fgt600→T% <code>0.5</code>@100／<code>8.5</code>@1；可逆性未量；楔形內 1 步與多步不一致</td>
+<td>生成軌跡上通過；楔形內未達、可逆性未量</td>
+</tr>
+<tr>
+<td>(5) 中間時間穩健</td>
+<td>定理 3(b)：任何時空點的終點都在 $R$ 內</td>
+<td>$t=0.3$／$0.5$／$0.7$ re-noise 後 T% <code>0.8</code>／<code>2.2</code>／<code>5.3</code>（reference <code>97</code>／<code>100</code>／<code>100</code>）；到遺忘圖的 MSE <code>0.58</code>／<code>0.52</code>／<code>0.48</code>（reference <code>0.13</code>／<code>0.05</code>／<code>0.02</code>）</td>
+<td>通過（代理指標；SSCD／MIA 未量）</td>
+</tr>
+</tbody>
+</table></div>
+<p>對「$S\approx0$ 與 $t=0.5$ 穩健能否同時成立」的回答：<strong>理論上可以（同一個梯度場，定理 3(a)(b)），而且兩者互不干擾的前提是楔形用 inviscid 的 barrier 目標而不是後驗平均；MNIST 上已同時做到 $S_{\rm all}$ <code>0.861</code> 與 $t=0.5$ T% <code>2.2%</code>。</strong> 做不到的是第三件事——同時讓輸出分佈等於重訓分佈（定理 1）。</p>
+<h4>9.2 誠實缺口（依嚴重度）</h4>
+<ol>
+<li><strong>真實 2-RF 有旋度，位能只近似存在。</strong> MNIST 2-RF 的 Jacobian 有 39–56% 能量在反對稱部分。推論 6′ 說明這不是實作細節：有旋度時不存在同時局部、可合成、保單調的規則。目前的做法（以查詢點或錨點為基準的 pseudo-potential）放掉了可合成性；Fitzpatrick 缺口的實測（95.8% 是精確單調延拓）說明代價不大，但沒有定理保證。CIFAR-10／CelebA-HQ 的 2-RF 是否單調還沒量。</li>
+<li><strong>$\tau=0$ 的邊界塌縮與品質。</strong> 凍結價格把遺忘流量送到最近的保留樣本，而最近的往往是 mode 之間的過渡樣本（MNIST 上肉眼可見比隨機逃逸的目標粗糙；digit confidence <code>0.997</code> vs <code>0.999</code>）。單張遺忘（鄰居是同類樣本）問題小；T-shirt 這種離群類別與 20% 類別遺忘問題大。解法是 $\tau&gt;0$（§5），但 $\tau&gt;0$ <strong>尚未在真實模型上實作</strong>，目前只有 toy 的邊界曲線。</li>
+<li><strong>楔形內的場還不是直線。</strong> barrier 端點對 $(x,t)$ 在 cut locus 兩側不連續；候選庫有限時目標是分片常數函數，回歸會學成鄰居平均。第二輪之後 25 步積分已達標，但楔形內 1 步端點仍模糊（$t=0.5$／$0.7$ 有 <code>43.7</code>／<code>63.8</code>% 被判為 T-shirt），所以「NFE=1 與多步一致」目前只在生成軌跡上成立。可能的改進：對 $z'$ 做連續的梯度下降取代隨機候選、on-policy 取樣、把候選庫加密。</li>
+<li><strong>20% 類別遺忘沒有真實模型的實驗。</strong> 定理與 toy 都涵蓋，但 PU membership、全域候選搜尋（不能只靠錨點附近的局部庫）、$\tau$ 的對偶上升都還沒在影像模型上跑過。這是「同一個式子處理單張與 20% 類別」這個主張目前最弱的一環。</li>
+<li><strong>Membership 仍有閾值。</strong> 「threshold-free」指的是規則本身（沒有 buffer、時間窗、逃逸半徑）；「哪些端點算 $F$」目前沿用 repo 的 KDE 密度比與 <code>0.20</code>／<code>0.05</code> 兩個門檻。軟障礙 $-\varepsilon\log(1-w_F)$ 可以去掉硬門檻，尚未實作。</li>
+<li><strong>等周過渡質量。</strong> 連續網路無法實現 kink 面上的跳躍，$Z_F$ 的 ridge 附近必有一層 noise 被送到兩個保留目標之間；T%@1 不會精確為零（實測 <code>0.4–0.7%</code>）。</li>
+<li><strong>$Z_F$ 的覆蓋。</strong> 600 個反演錨點加 jitter 只覆蓋 $Z_F$ 的一小部分；對沒看過的 $Z_F$ noise（$n=68$），NFE=1 時既有方法與第一輪各 arm 仍有 <code>15–34%</code> 生成 T-shirt。§6 的統一取樣（用前向加噪點的原像）是對應的修正：第二輪只做了 $t\ge0.05$ 的部分，這個比例是 <code>8.8%</code>／<code>7.4%</code>（兩個 seed；6／68 與 5／68）。樣本太小，對 <code>15%</code>（10／68）的差距還不能算顯著，需要更大的 $Z_F$ 測試集。</li>
+<li><strong>評估的限制。</strong> MNIST 上沒有 SSCD／MIA；中段探測用的是「分類器判為 T-shirt 的比例」與「到遺忘圖的 MSE」兩個代理指標，且分類器會把模糊的數字判成 T-shirt（見 §7.2 圖）。RetAgree 的上限不是 100%：reference 自己 4 步對 100 步的類別一致率只有 <code>95.85%</code>。<code>hardlocal</code> 有兩個訓練 seed（共用同一份候選庫，所以沒有涵蓋候選取樣的變異），其餘 arm 只有 1 個 seed。</li>
+<li><strong>尚未嚴格化的推導。</strong> 定理 2(d) 的 $\varepsilon\to0$ 極限（一般情形）、推論 6′ 的 a.e. 版本、定理 4 在非凸 $R$ 下的選擇原理。</li>
+<li><strong>新穎性風險。</strong> prox 形式本身已被 Fukumizu 等與 MorphoFM 發表；本文的可發表點在障礙手術、楔形的 forward/backward 二分、三難與公理化唯一性、tropical 解釋，以及「遺忘後仍保直線」這個目前沒有人做的問題設定。</li>
+</ol>
+<h3>10. 選定的兩個公式與最小驗證實驗設計</h3>
+<h4>10.1 公式 A（主軸）：Barrier resolvent 手術，及其可計算的局部形式</h4>
+<p>$$\tilde D(x,t)=\big(tI+(1-t)(T_{\rm ref}^{-1}+N_R)\big)^{-1}(x)\ \overset{\text{有位能時}}{=}\ \arg\min_{y\in R}\Big\{\frac{\|x-y\|^2}{2(1-t)}-g_{\rm ref}(y)\Big\}\ \overset{\text{定理 3′}}{=}\ \arg\min_{y\in R}\Big\{D_\psi\big(z\,\|\,T_{\rm ref}^{-1}y\big)+\tfrac{t}{2(1-t)}\big\|y-D_{\rm ref}(x,t)\big\|^2\Big\},$$
+其中 $z=x-t\,v_{\rm ref}(x,t)$。訓練目標是 §6 的 Barrier-ray matching。</p>
+<ul>
+<li>一句話：<strong>2-RF 的端點預測是 $T^{-1}$ 的 resolvent；遺忘就是替 $T^{-1}$ 加上保留集的 normal cone。算起來就是：從 reference 自己的端點出發，在「noise 端 Bregman＋資料端歐氏（權重 $\frac{t}{1-t}$）」的距離下找最近的保留樣本。</strong></li>
+<li>三個寫法各有用途：resolvent 形式不需要位能、給出半群性質；Hopf–Lax 形式給出 DPP 與楔形的選擇原理；局部形式只用到 $v_{\rm ref}$ 在查詢點附近的值，是實作用的式子，而且不需要「可接受就保留」的分支。</li>
+<li>支撐它的定理鏈：定理 0（為什麼不能減）→ 定理 2（靜態：凍結價格＝最小凸延拓＝Bregman 投影）→ 定理 3／3′（動態：DPP 給全時空直線、逐點 locality、forward 版被證偽、局部形式）→ 定理 4（不需位能的算子形式）→ 定理 6／6′（公理化唯一性與旋度障礙）。</li>
+<li>對五項規格：(1)(2) 由 locality 與「價格修正後最近的保留樣本」給出；(3) 只用 $v_{\rm ref}$ 與 $\mathcal D_F$；(4) 由循環單調與 DPP 給出；(5) 由「任何時空點的終點都在 $R$ 內」給出。逐項的實測狀態見 §9.1。</li>
+<li>Threshold-free 的意義：規則本身沒有 buffer、沒有時間窗、沒有逃逸半徑；唯一的外部輸入是「哪些端點算 $F$」（membership），這是任何 unlearning 定義都需要的。</li>
+</ul>
+<h4>10.2 公式 B（副軸）：Fenchel–Young $\tau$ 族＋三難定理</h4>
+<p>$$\min_{\gamma:\ \gamma_z=\mu,\ \gamma_y(F)=0}\ \int\Gamma_{\rm ref}\,d\gamma+\tau\,\mathrm{KL}(\gamma_y\,\|\,\nu_R),\qquad \Gamma_{\rm ref}(z,y)=\psi(z)+\psi^*(y)-\langle z,y\rangle .$$</p>
+<ul>
+<li>一句話：<strong>用模型自己的 Fenchel–Young gap 當搬運成本，$\tau$ 把「凍結價格（局部）」連到「重訓 OT（精確）」，整族都是 Brenier 映射。</strong></li>
+<li>它回答「單張與 20% 類別如何用同一個式子」：$\pi\to0$ 時三難的衝突以 $O(\pi)$ 消失，$\tau=0$ 就夠；$\pi=0.2$ 時邊界塌縮會讓 $\mathrm{TV}\approx\pi$，需要 $\tau&gt;0$，而 $\tau$ 是唯一的旋鈕、其意義是「願意讓多少保留 noise 讓位」。</li>
+<li>與公式 A 的關係：公式 A 是 $\tau=0$ 的動態版；$\tau&gt;0$ 時只要把 $g_{\rm ref}$ 換成 $g_{\rm ref}+\delta_\tau$，定理 3、4 的形式不變。</li>
+</ul>
+<h4>10.3 最小驗證實驗設計</h4>
+<div class="tw"><table class="d">
+<thead>
+<tr>
+<th>編號</th>
+<th>檢驗的主張</th>
+<th>設定</th>
+<th>指標</th>
+<th>通過／否證條件</th>
+<th>狀態</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>V0</td>
+<td>定理 1–5 的精確性</td>
+<td>1D（1000 atom）／2D 半離散（600 atom）</td>
+<td>locality、TV、單調違反、DPP、楔形端點</td>
+<td>全部與定理一致</td>
+<td><strong>已完成</strong>（§3、§5 表）</td>
+</tr>
+<tr>
+<td>V1</td>
+<td>前提 (M) 與 (B) 在真實 2-RF 上是否成立</td>
+<td>對 checkpoint 做唯讀量測</td>
+<td>隨機配對單調違反率、Jacobian 反對稱能量、三角形環流</td>
+<td>(M) 違反率 ≈ 0 才能用本框架</td>
+<td><strong>MNIST 已完成</strong>（§4 表：(M) 成立、(B) 不成立）；CIFAR-10／CelebA-HQ 待做</td>
+</tr>
+<tr>
+<td>V2</td>
+<td>公式 A 的楔形目標是否與支撐上的直線場相容</td>
+<td>MNIST＋T-shirt600 2-RF；三個只差楔形目標的 arm：<code>nowedge</code>／<code>soft</code>（後驗平均）／<code>hard</code>（barrier prox）；各 4000 步</td>
+<td>$t\in\{0.3,0.5,0.7\}$ re-noise 後的 T%、$S_{\rm all}$、$S_{\rm inv600}$、T%@1、Fgt600→T%@1、RetAgree</td>
+<td>barrier arm 相對 <code>nowedge</code> 降低中段 T%，且 $S$ 與 @1 不像 <code>soft</code>／<code>ovf_straight_guard</code> 那樣惡化；否則主張被否證</td>
+<td><strong>已完成兩輪，通過</strong>（§7）；第一輪的直接實作只部分通過</td>
+</tr>
+<tr>
+<td>V3</td>
+<td>公式 B 的 $\tau$ 邊界</td>
+<td>MNIST 忘掉兩個數字類別（20%）；membership 用 PU head；$\tau\in\{0,0.01,0.1,1\}$</td>
+<td>$Z_R$ 上的 RetAgree（locality）、類別直方圖 TV 與 retain-FID（exactness）、$S$、NFE∈{1,2,4,100} 的 forget rate</td>
+<td>隨 $\tau$ 單調地用 locality 換 exactness，且每個 $\tau$ 的 $S$ 都不升</td>
+<td>未做（約 1 GPU·日）</td>
+</tr>
+<tr>
+<td>V4</td>
+<td>與 one-step 對手的可比性</td>
+<td>CIFAR-10 忘 {1,9}；2-RF</td>
+<td>FGR／u-FID 對 IDU、UOT-Unlearn 公佈值；外加對手無法報告的 NFE sweep、可逆性、re-noise 探測</td>
+<td>FGR、u-FID 同級，且多步／中段指標不崩</td>
+<td>未做</td>
+</tr>
+<tr>
+<td>V5</td>
+<td>單張遺忘（純楔形 regime）</td>
+<td>CelebA-HQ 單一身分，$\pi\approx3\times10^{-5}$；需先把 2-RF 訓好</td>
+<td>SISS 協定的 $t=0.5$ SSCD、re-noise 探測、$S$、retain FID</td>
+<td>SSCD 降到非成員水準且 $S$ 不升</td>
+<td>未做</td>
+</tr>
+<tr>
+<td>V6</td>
+<td>定理 0 的負面預測</td>
+<td>在 2-RF 上實作 Signed RF Eq. (3) 的 guidance</td>
+<td>$S$、輸出品質</td>
+<td>預測：條件數爆炸（<code>1208-report.md</code> §1.3 已見 $S&gt;26{,}000$）</td>
+<td>部分已有</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+
+</section>
+
+
 <footer>
 <p>數字來源：理論與 MNIST 來自 <code>1208-unified-theory.md</code>；CIFAR-10 來自 <code>allen</code> 分支 <code>1209-exp/</code> 內的評估結果（截至 2026-12-10）。互動圖是在瀏覽器裡即時計算的玩具模型，不是實驗數據。</p>
 </footer>
@@ -1140,8 +2103,29 @@ function sci(x){
 
 window.UF = {G: G, $: $, $$: $$, S: S, H: H, tex: tex, fail: fail, stat: stat, sci: sci, ctip: ctip, ctipHide: ctipHide, inits: []};
 
+/* ---------- theme toggle ---------- */
+function themeInit(){
+  var btn = $('#theme-btn'); if (!btn) return;
+  var root = document.documentElement, mq = window.matchMedia('(prefers-color-scheme: dark)');
+  function eff(){ return root.getAttribute('data-theme') || (mq.matches ? 'dark' : 'light'); }
+  function sync(){
+    var d = eff() === 'dark';
+    root.setAttribute('data-theme', d ? 'dark' : 'light');
+    $('span', btn).textContent = d ? '淺色' : '深色';
+    btn.setAttribute('aria-pressed', d ? 'true' : 'false');
+    btn.title = d ? '切換到淺色模式' : '切換到深色模式';
+  }
+  sync();
+  btn.addEventListener('click', function(){
+    root.setAttribute('data-theme', eff() === 'dark' ? 'light' : 'dark');
+    try { localStorage.setItem('uf-theme', root.getAttribute('data-theme')); } catch (e) {}
+    sync();
+  });
+}
+
 /* ---------- boot ---------- */
 function boot(){
+  try { themeInit(); } catch (e) { fail('theme', e); }
   try {
     var gl = $('#gloss');
     if (gl) ORDER.forEach(function(k){
