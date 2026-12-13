@@ -608,6 +608,19 @@ UF.inits.push(['chart-diag', function(){
       {label: '模型 1 步，只看被改道的 noise', v: 70.64, txt: '70.64', tip: '13,232 個被改道的 noise：<b>70.64</b>（同一群的訓練目標是 16.97；樣本數少，FID 偏高）'}
     ]});
 }]);
+UF.inits.push(['chart-fix', function(){
+  var root = $('#chart-fix'); if (!root) return;
+  hbars($('.plot', root), {max: 14, wide: true, label: '各修法的 1 步 RetainFID',
+    rows: [
+      {label: '原模型（沒遺忘）', v: 13.08, txt: '13.08', tip: '原模型 1 步：RetainFID <b>13.08</b>，FGR 21.51%'},
+      {label: 'barrier 訓練 3,500 步', v: 13.12, txt: '13.12', tip: '10.2 的模型 1 步：<b>13.12</b>，FGR 1.40%'},
+      {label: 'barrier 訓練 10,000 步', v: 13.19, txt: '13.19', tip: '10.3 拉長訓練：<b>13.19</b>，FGR 1.83%。改道子集 FID 72.3'},
+      {label: '＋自蒸餾 30,000 步', v: 7.96, txt: '7.96', tip: '<b>7.96</b>，FGR 1.61%。保留子集 5.23、改道子集 38.4'},
+      {label: '＋自蒸餾＋GAN 12,000 步', v: 7.36, txt: '7.36', em: 1, tip: '<b>7.36</b>，FGR 1.45%。保留子集 5.54、改道子集 33.7'},
+      {label: '上限：完美學會 Φ₂₀', v: 6.22, txt: '6.22', tip: '保留用原模型 1 步、改道換成老師的 20 步輸出：<b>6.22</b>，FGR 1.60%。改道子集 29.4'},
+      {label: '上限：完美學會 y*', v: 4.89, txt: '4.89', tip: '保留用原模型 1 步、改道換成 y*：<b>4.89</b>，FGR 0.69%。改道子集 17.5'}
+    ]});
+}]);
 UF.inits.push(['chart-nfe', function(){
   var root = $('#chart-nfe'); if (!root) return;
   var host = $('.plot', root); host.style.overflowX = 'auto';

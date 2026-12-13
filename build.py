@@ -7,6 +7,8 @@ HERE = pathlib.Path(__file__).resolve().parent
 SRC = HERE / "src"
 THEORY = HERE.parent
 CIFAR = pathlib.Path("/home/vam/derek/Unlearn-Flow-allen-push/repo/1209-exp/cifar10/rfpp_eval")
+SURVEY = pathlib.Path("/home/vam/derek/Unlearn-Flow-1211-l30k/survey/figs")
+C1 = pathlib.Path("/home/vam/derek/Unlearn-Flow-1212-c1/eval")
 TEST = "--test" in sys.argv
 
 def png_uri(im):
@@ -22,6 +24,24 @@ def images():
     for i, key in enumerate(("ref", "20", "1")):
         out["cifar_zf_" + key] = png_uri(zf.crop((0, 102 * i, 274, 102 * (i + 1) + 2)))
     out["cifar_dormant"] = png_uri(Image.open(CIFAR / "rfpp_geodesic_c1_9_tau0.008_dormant_t0.5.png").convert("RGB"))
+    c1 = Image.open(C1 / "rfpp_geodesic_c1_tau0.008_s10k_zF_redirect_ref_nfe20_nfe1.png").convert("RGB")
+    assert c1.size == (274, 308), c1.size
+    for i, key in enumerate(("ref", "20", "1")):
+        out["c1_zf_" + key] = png_uri(c1.crop((0, 102 * i, 274, 102 * (i + 1) + 2)))
+    # survey figures (matplotlib, white background)
+    cells = Image.open(SURVEY / "explain_cells.png").convert("RGB")
+    out["sv_cells_ab"] = png_uri(cells.crop((0, 0, 1705, 800)))
+    out["sv_cells_c"] = png_uri(cells.crop((0, 800, 1705, 1260)))
+    out["sv_a3"] = png_uri(Image.open(SURVEY / "A3_targets_N8192.png").convert("RGB").crop((0, 55, 790, 435)))
+    out["sv_cont"] = png_uri(Image.open(SURVEY / "C1_continuity.png").convert("RGB"))
+    out["sv_swap"] = png_uri(Image.open(SURVEY / "C4_pathswap.png").convert("RGB"))
+    g = Image.open(SURVEY / "C_learned_grid.png").convert("RGB")
+    assert g.size == (274, 512), g.size
+    rows = (0, 1, 3, 13, 14)            # y0, y*, s=0.3 neighbourhood mean, L30k 10k 1-step, 10k 20-step
+    lg = Image.new("RGB", (274, 34 * len(rows) + 2))
+    for j, r in enumerate(rows):
+        lg.paste(g.crop((0, 34 * r, 274, 34 * r + 34)), (0, 34 * j))
+    out["sv_learned"] = png_uri(lg)
     return out
 
 gloss_src = (SRC / "gloss.js").read_text()
