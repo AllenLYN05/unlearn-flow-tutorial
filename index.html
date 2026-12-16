@@ -226,6 +226,23 @@ table.d tr.hl td{background:var(--mark-soft)}
 table.d td code{white-space:normal}
 table.d caption{caption-side:top;text-align:left;font-weight:700;padding:12px 12px 8px;font-size:15px}
 
+/* ---- algorithms ---- */
+.algo{background:var(--surface);border:1px solid var(--rule);border-top:3px solid var(--ink);border-radius:4px 4px 10px 10px;padding:12px 18px 14px;margin:16px 0 22px;font-size:15.5px;line-height:1.75}
+section>.algo{max-width:52rem}
+.algo .io{margin:.15em 0;color:var(--ink-2)}
+.algo .io b{color:var(--ink);margin-right:.7em}
+.algo ol{list-style:none;counter-reset:ln;margin:10px 0 0;padding:8px 0 0;border-top:1px solid var(--rule)}
+.algo li{position:relative;counter-increment:ln;margin:0;padding:3px 6px 3px 2.5em}
+.algo li::before{content:counter(ln);position:absolute;left:0;width:1.7em;text-align:right;font-family:var(--f-mono);font-size:12px;line-height:2.25;color:var(--ink-3)}
+.algo li.i1{padding-left:4em}
+.algo li.hd{counter-increment:none;font-weight:700;margin-top:10px;border-top:1px dashed var(--rule-2);padding-top:8px}
+.algo li.hd::before{content:none}
+.algo li.pick{background:var(--mark-soft)}
+.algo li.pick .cm{display:block;margin-left:0;color:var(--ink-2)}
+.algo .cm{color:var(--ink-3);font-size:13.5px;margin-left:.5em}
+.algo .cm::before{content:"▷ "}
+@media (max-width:640px){.algo{padding:10px 12px 12px}.algo li{padding-left:2.1em}.algo li.i1{padding-left:2.7em}.algo .cm{display:block;margin-left:0}}
+
 /* ---- images ---- */
 .imgrow{display:grid;grid-template-columns:auto minmax(0,1fr);gap:0 12px;align-items:stretch;margin:8px 0}
 .imgrow .labs{display:grid;font-size:12.5px;color:var(--ink-2);line-height:1.3}
@@ -285,8 +302,9 @@ td.nw,th.nw{white-space:nowrap}
 <li class="part">第二部分 ・ 實作與結果</li>
 <li><a href="#s9-impl">§9　實作對照</a></li>
 <li><a href="#s10-results">§10　結果</a></li>
-<li><a href="#s11-open">§11　還沒解決的事</a></li>
-<li><a href="#s12-gloss">§12　名詞表</a></li>
+<li><a href="#s11-algo">§11　演算法與設定</a></li>
+<li><a href="#s12-open">§12　還沒解決的事</a></li>
+<li><a href="#s13-gloss">§13　名詞表</a></li>
 <li class="part">附錄</li>
 <li><a href="#s13-appendix">附錄　原版推導</a></li>
 </ol>
@@ -938,7 +956,7 @@ $$\text{其中}\quad x_t=(1-t)\,z+t\,T_{\rm ref}(z)\ \ \text{是查詢點，}\qq
 <tr><td class="nw"><b>B</b>　特徵對比</td><td><span class="t" data-k="infonce">InfoNCE</span>：正例 $y^*$；負例 $y_0$ 加 64 張遺忘集的青蛙</td><td>在特徵空間裡靠近 $y^*$、遠離青蛙</td></tr>
 <tr><td class="nw"><b>C</b>　nnPU 推離</td><td>$\log\big(1+e^{\,s(\hat x)}\big)$，$s$ 是 nnPU 的青蛙分數（logit）</td><td>讓 nnPU 認為它不是青蛙</td></tr>
 </table></div>
-<p>B 與 C 用的特徵都是凍結原模型的 U-Net 中間層（9.2），負例來自遺忘集，所以仍在 §2 的邊界內。三者的權重都在第一步自動調成「梯度是主 loss 的一半」，其他參數與訓練步數（5,000 步）完全相同。</p>
+<p>B 與 C 用的特徵都是凍結原模型的 U-Net 中間層（9.2），負例來自遺忘集，所以仍在 §2 的邊界內。三者的權重都在第一步自動調成「梯度是主 loss 的一半」，其他參數與訓練步數（5,000 步）完全相同。B、C 的完整步驟與設定在 <a href="#s11-algo">§11</a>。</p>
 
 <h4>結果</h4>
 <div class="tw wide"><table class="d">
@@ -1004,7 +1022,112 @@ $$\text{其中}\quad x_t=(1-t)\,z+t\,T_{\rm ref}(z)\ \ \text{是查詢點，}\qq
 </section>
 
 <section>
-<h2 id="s11-open"><span class="num">§11</span>還沒解決的事</h2>
+<h2 id="s11-algo"><span class="num">§11 ・ 演算法</span>完整訓練流程：遺忘青蛙</h2>
+<p>這一節把 §9 的作法與 10.5 的推離項合起來，寫成可以照著實作的步驟，以遺忘青蛙為例。只列效果最好的 <b>B</b>（特徵對比）與 <b>C</b>（nnPU 推離）；兩者除了推離項那一行，其餘完全相同。為什麼這樣設計請看 §9，結果請看 10.5。</p>
+
+<p>整個流程分三塊：<b>演算法 1</b> 只在訓練前做一次；<b>演算法 2</b> 負責替一個 noise 找新終點，會被訓練迴圈反覆呼叫；<b>演算法 3</b> 是訓練迴圈。</p>
+
+<h3>11.1　符號</h3>
+<div class="tw"><table class="d">
+<tr><th>符號</th><th>意思</th></tr>
+<tr><td class="nw">$v_{\rm ref}$，$v_\theta$</td><td>凍結的原模型；正在訓練的模型（從 $v_{\rm ref}$ 複製而來）</td></tr>
+<tr><td class="nw">$G(z)$</td><td>原模型從 noise $z$ 走 4 步生成的圖</td></tr>
+<tr><td class="nw">$w(y)$</td><td><span class="t" data-k="nnpu">nnPU</span> 判斷「$y$ 是青蛙」的機率，0 到 1</td></tr>
+<tr><td class="nw">$y_0$，$y^*$</td><td>原模型本來的終點；訓練用的目標終點。不必改道時兩者相同</td></tr>
+<tr><td class="nw">$(z_k,\,y_k,\,h_k)$</td><td>第 $k$ 個保留<span class="t" data-k="prototype">原型</span>的 noise、圖、價格。另記 $g_k=\frac{\|y_k\|^2}{2d}-h_k$，$d=3072$</td></tr>
+<tr><td class="nw">$H(a,b)$</td><td><span class="t" data-k="phuber">pseudo-Huber</span> 誤差，$a$、$b$ 越接近越小</td></tr>
+</table></div>
+
+<h3>11.2　演算法 1：準備（只做一次）</h3>
+<div class="algo">
+<p class="io"><b>輸入</b>原模型 $v_{\rm ref}$、5,000 張青蛙訓練圖</p>
+<p class="io"><b>輸出</b>青蛙分數 $w(\cdot)$、保留原型 $\{(z_k,y_k,h_k)\}$</p>
+<ol>
+<li>抽 16,000 個 noise，用 $G$ 各生成一張圖，當作「未標記」的圖</li>
+<li>用青蛙訓練圖（正樣本）和這些未標記的圖訓練 nnPU，得到 $w(\cdot)$</li>
+<li>另抽 5,120 個 noise $z_k$，生成 $y_k=G(z_k)$，當作原型</li>
+<li>解價格 $h_k$，讓每個原型分到一樣多的 noise</li>
+<li>只留下 $w(y_k)\le0.16$ 的原型 <span class="cm">剩 4,287 個</span></li>
+<li>在留下的原型上做 $\tau=0.008$ 的修正，更新 $h_k$ <span class="cm">§6.3</span></li>
+</ol>
+</div>
+
+<h3>11.3　演算法 2：找新終點 <code>NewEnd</code></h3>
+<p>從 noise $z$ 往保留原型的方向走，走到生成的圖不再是青蛙就停（9.4）。得分 $S_k$ 與溫度 $T$ 由演算法 3 傳入。</p>
+<div class="algo">
+<p class="io"><b>輸入</b>noise $z$、每個原型的得分 $S_k$、溫度 $T$</p>
+<p class="io"><b>輸出</b>新終點 $y^*$</p>
+<ol>
+<li>取得分最高的 8 個原型，權重 $p_k=\mathrm{softmax}(S_k/T)$</li>
+<li>$z_{\rm dir}\leftarrow\sum_k p_k\,z_k$ <span class="cm">混合的是 noise，不是圖</span></li>
+<li><b>for</b> $\alpha=0.58,\ 0.72,\ 0.86$：</li>
+<li class="i1">$y'\leftarrow G\big(\mathrm{slerp}(z,\,z_{\rm dir};\,\alpha)\big)$ <span class="cm">朝 $z_{\rm dir}$ 走 $\alpha$ 的比例，再生成</span></li>
+<li class="i1"><b>if</b> $w(y')\le0.14$：<b>return</b> $y'$</li>
+<li><b>return</b> 得分最高的那個原型的圖 <span class="cm">三次都不過才會到這裡，約 8.5%</span></li>
+</ol>
+</div>
+
+<h3>11.4　演算法 3：訓練迴圈</h3>
+<div class="algo">
+<p class="io"><b>輸入</b>演算法 1 的結果、青蛙訓練圖、推離方式（B 或 C）</p>
+<p class="io"><b>輸出</b>遺忘後的模型 $\bar\theta$（$\theta$ 的 <span class="t" data-k="ema">EMA</span>）</p>
+<ol>
+<li>$v_\theta\leftarrow v_{\rm ref}$ 的複本</li>
+<li><b>for</b> step $=1,\dots,5000$：</li>
+<li class="hd i1">① 生成分支：96 個隨機 noise</li>
+<li class="i1">$z\sim\mathcal N(0,I)$，$\ y_0\leftarrow G(z)$</li>
+<li class="i1"><b>if</b> $w(y_0)\le0.25$：$y^*\leftarrow y_0$ <span class="cm">不是青蛙，保持原樣</span></li>
+<li class="i1"><b>else</b>：$y^*\leftarrow$ <code>NewEnd</code>$(z,\,S,\,T)$，其中 $S_k=\frac{\langle z,y_k\rangle}{d}-h_k$，$T=0.0012$ <span class="cm">改道，約 15%</span></li>
+<li class="i1">抽 $t$（<span class="t" data-k="ushape">U 型分佈</span>），$\ x\leftarrow(1-t)\,z+t\,y^*$</li>
+<li class="i1">$L_1\leftarrow$ 平均 $H\big(v_\theta(x,t),\ y^*-z\big)$；沒改道的再加 $0.5\,H\big(v_\theta(x,t),\ v_{\rm ref}(x,t)\big)$</li>
+<li class="hd i1">② 休眠區分支：32 張青蛙訓練圖 $y_f$</li>
+<li class="i1">$t\sim U[0.15,0.92]$，$\ x\leftarrow t\,y_f+(1-t)\,\epsilon$ <span class="cm">加噪</span></li>
+<li class="i1">$y_0\leftarrow x+(1-t)\,v_{\rm ref}(x,t)$ <span class="cm">原模型從這裡會走到哪</span></li>
+<li class="i1"><b>if</b> $w(y_0)\le0.25$：$y^*\leftarrow y_0$</li>
+<li class="i1"><b>else</b>：$y^*\leftarrow$ <code>NewEnd</code>$(x-t\,v_{\rm ref}(x,t),\,S,\,T)$，其中 $S_k=g_k-\frac{\|x-y_k\|^2}{2d(1-t)}$，$T=\frac{0.0012}{\max(1-t,\,0.15)}$</li>
+<li class="i1">在 $x\to y^*$ 的直線上隨機取一點 $(x',t')$ <span class="cm">射線，§8</span></li>
+<li class="i1">$L_2\leftarrow0.225\times$ 平均 $\big[H(\hat x,\,y^*)+H(\hat x',\,y^*)\big]$，其中 $\hat x=x+(1-t)\,v_\theta(x,t)$，$\hat x'$ 同理</li>
+<li class="hd i1">③ 推離青蛙：①、② 中所有改道的點 $(x,t)$，最多 48 個；B、C 擇一</li>
+<li class="i1">$\hat x\leftarrow x+(1-t)\,v_\theta(x,t)$ <span class="cm">網路預測的終點</span></li>
+<li class="i1 pick"><b>B：</b>$L_3\leftarrow$ 平均 $-\log\dfrac{q(y^*)}{q(y^*)+q(y_0)+\sum_{j=1}^{64}q(n_j)}$ <span class="cm">$q(a)=e^{f(\hat x)\cdot f(a)/0.1}$ 是和 $\hat x$ 的相似度；$f$ 是 U-Net 特徵（9.2），$n_j$ 是隨機抽的青蛙訓練圖</span></li>
+<li class="i1 pick"><b>C：</b>$L_3\leftarrow$ 平均 $\log\big(1+e^{\,s(\hat x)}\big)$ <span class="cm">$s$ 是 nnPU 的 logit，越大越像青蛙</span></li>
+<li class="hd i1">④ 更新</li>
+<li class="i1"><b>if</b> step $=1$：$\beta\leftarrow0.5\,\dfrac{\|\nabla(L_1+L_2)\|}{\|\nabla L_3\|}$ <span class="cm">只算這一次，之後固定</span></li>
+<li class="i1">用 $\nabla(L_1+L_2+\beta L_3)$ 更新 $\theta$，再更新 $\bar\theta$</li>
+<li><b>return</b> $\bar\theta$</li>
+</ol>
+</div>
+<p>訓練完的模型仍是直線 flow，1 步生成就是 $y=z+v_{\bar\theta}(z,0)$，也可以照常走多步。</p>
+
+<p><b>實作時容易弄錯的三點：</b></p>
+<ul>
+<li><b>③ 的梯度要穿過凍結的網路。</b>$f$ 與 $s$ 的權重不更新，但梯度必須經過它們傳回 $\hat x$，再傳到 $v_\theta$。$y^*$、$y_0$、$n_j$ 的特徵則不需要梯度。</li>
+<li><b>兩個分支的 $y_0$ 算法不同。</b>① 用原模型走 4 步，② 從 $(x,t)$ 只走 1 步。</li>
+<li><b>射線上的點 $(x',t')$ 只進 $L_2$</b>，不加推離項。</li>
+</ul>
+
+<h3>11.5　其他設定</h3>
+<p>上面沒寫到的設定如下，B 與 C 相同，只有 $\beta$ 不同。</p>
+<div class="tw"><table class="d">
+<tr><th>項目</th><th>設定</th></tr>
+<tr><td class="nw">基礎模型</td><td><span class="t" data-k="rfpp">RF++</span> 的 CIFAR-10 公開權重（config G）</td></tr>
+<tr><td class="nw">最佳化器</td><td>AdamW，weight decay 0，梯度範數上限 1.0</td></tr>
+<tr><td class="nw">學習率</td><td>前 200 步升到 $4\times10^{-5}$，再以 cosine 下降。排程以 10,000 步降到 $4\times10^{-6}$ 設計，但<b>只訓練到第 5,000 步</b>，停下時是 $2.3\times10^{-5}$</td></tr>
+<tr><td class="nw">EMA</td><td>0.999（前 300 步用較小的值）</td></tr>
+<tr><td class="nw">Dropout</td><td>$v_\theta$ 訓練時 0.13（沿用 RF++）；原模型不開</td></tr>
+<tr><td class="nw">推離權重 $\beta$</td><td>B：$2.2\times10^{-3}$；C：$1.8\times10^{-4}$（第一步自動算出）</td></tr>
+<tr><td class="nw">nnPU</td><td>3 個小分類頭，青蛙比例設為 $\pi=0.1$，訓練 300 個 epoch。$w$ 是三個頭的平均機率；C 的 $L_3$ 也對三個頭取平均</td></tr>
+<tr><td class="nw">像素範圍</td><td>$G$ 的輸出與 $y_0$ 都截到 $[-1,1]$；$\hat x$ 不截</td></tr>
+<tr><td class="nw">U 型分佈</td><td>密度正比於 $e^{4t}+e^{4(1-t)}$</td></tr>
+<tr><td class="nw">$H(a,b)$</td><td>$\big(\sqrt{\|a-b\|^2+c^2}-c\big)/d$，$c=0.00054\,d$</td></tr>
+<tr><td class="nw">射線取點</td><td>$\lambda\sim U[0.05,0.95]$，$x'=x+\lambda(y^*-x)$，$t'=t+\lambda(1-t)$</td></tr>
+<tr><td class="nw">訓練成本</td><td>單張 RTX 5090，B 與 C 同時跑約 3.7 小時，各佔約 13 GB</td></tr>
+</table></div>
+<p class="figsub">對應的程式是 <code>1212-c1/src/train_cifar10_rfpp_contrast.py</code>，seed 42。</p>
+</section>
+
+<section>
+<h2 id="s12-open"><span class="num">§12</span>還沒解決的事</h2>
 <ol>
 <li><b>1 步的畫質</b>（10.5）。B、C 讓青蛙消失了，但改道後的圖仍有些糊或帶條紋，保留的 noise 也付出一點 FID。</li>
 <li><b>推離項還沒有理論</b>（10.3、10.5）。定理描述的是「走到 $y^*$」；B、C 實際上只做到「離開遺忘區」，終點在哪沒有保證。理論也還缺少對目標平滑度的要求。</li>
@@ -1019,7 +1142,7 @@ $$\text{其中}\quad x_t=(1-t)\,z+t\,T_{\rm ref}(z)\ \ \text{是查詢點，}\qq
 </section>
 
 <section>
-<h2 id="s12-gloss"><span class="num">§12</span>名詞表</h2>
+<h2 id="s13-gloss"><span class="num">§13</span>名詞表</h2>
 <p>文中虛線底線的詞，依出現順序排列。</p>
 <dl class="gl" id="gloss"></dl>
 </section>
