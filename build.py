@@ -17,24 +17,33 @@ def png_uri(im):
 
 def images():
     out = {}
-    for name in ("nowedge", "hardlocal"):
-        out["mnist_" + name] = png_uri(Image.open(THEORY / "toy" / "bp_runs" / f"dormant_t0.5_{name}.png").convert("RGB"))
+    for key, name in (("mnist_nfe1", "nfe1"), ("mnist_t05", "t0.5")):      # rows: forget, ref, nowedge, soft, hard, hardray, hardlocal, (seed 1)
+        g = Image.open(THEORY / "toy" / "bp_runs" / f"grid_arms_{name}.png").convert("RGB")
+        assert g.size == (291, 233), g.size
+        out[key] = png_uri(g.crop((0, 0, 291, 29 * 7 + 1)))
     zf = Image.open(CIFAR / "rfpp_geodesic_c1_9_tau0.008_zF_redirect_ref_nfe20_nfe1.png").convert("RGB")
     assert zf.size == (274, 308), zf.size
     for i, key in enumerate(("ref", "20", "1")):
         out["cifar_zf_" + key] = png_uri(zf.crop((0, 102 * i, 274, 102 * (i + 1) + 2)))
-    out["cifar_dormant"] = png_uri(Image.open(CIFAR / "rfpp_geodesic_c1_9_tau0.008_dormant_t0.5.png").convert("RGB"))
-    c1 = Image.open(C1 / "rfpp_geodesic_c1_tau0.008_s10k_zF_redirect_ref_nfe20_nfe1.png").convert("RGB")
-    assert c1.size == (274, 308), c1.size
-    for i, key in enumerate(("ref", "20", "1")):
-        out["c1_zf_" + key] = png_uri(c1.crop((0, 102 * i, 274, 102 * (i + 1) + 2)))
+    # frog (class 6): same noises / same noised inputs for every variant
+    arms = ("base5k", "A", "B", "C")
+    zfs = {k: Image.open(C1 / f"c6_contrast_{k}_zF_redirect_ref_nfe20_nfe1.png").convert("RGB") for k in arms}
+    f1 = Image.new("RGB", (34 * 16 + 2, 34 * 5 + 2))
+    for j, (k, off) in enumerate([("base5k", 0)] + [(k, 6) for k in arms]):   # blocks of 3 rows x 8: ref, 20-step, 1-step
+        for c in range(16):
+            r, cc = divmod(c, 8)
+            f1.paste(zfs[k].crop((34 * cc, 34 * (off + r), 34 * cc + 36, 34 * (off + r) + 36)), (34 * c, 34 * j))
+    out["frog_nfe1"] = png_uri(f1)
+    f5 = Image.new("RGB", (546, 34 * 5 + 2))
+    for j, k in enumerate(arms):                                              # rows: forget, noised, 20-step, 1-step
+        d = Image.open(C1 / f"c6_contrast_{k}_dormant_t0.5.png").convert("RGB"); assert d.size == (546, 138)
+        if j == 0: f5.paste(d.crop((0, 0, 546, 36)), (0, 0))
+        f5.paste(d.crop((0, 68, 546, 104)), (0, 34 * (j + 1)))
+    out["frog_t05"] = png_uri(f5)
     # survey figures (matplotlib, white background)
     cells = Image.open(SURVEY / "explain_cells.png").convert("RGB")
     out["sv_cells_ab"] = png_uri(cells.crop((0, 0, 1705, 800)))
     out["sv_cells_c"] = png_uri(cells.crop((0, 800, 1705, 1260)))
-    out["sv_a3"] = png_uri(Image.open(SURVEY / "A3_targets_N8192.png").convert("RGB").crop((0, 55, 790, 435)))
-    out["sv_cont"] = png_uri(Image.open(SURVEY / "C1_continuity.png").convert("RGB"))
-    out["sv_swap"] = png_uri(Image.open(SURVEY / "C4_pathswap.png").convert("RGB"))
     g = Image.open(SURVEY / "C_learned_grid.png").convert("RGB")
     assert g.size == (274, 512), g.size
     rows = (0, 1, 3, 13, 14)            # y0, y*, s=0.3 neighbourhood mean, L30k 10k 1-step, 10k 20-step

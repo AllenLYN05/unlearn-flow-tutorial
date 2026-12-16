@@ -586,63 +586,23 @@ function hbars(host, cfg){
 UF.inits.push(['chart-mnist', function(){
   var root = $('#chart-mnist'); if (!root) return;
   var host = $('.plot', root); host.className = 'plot cols c2e';
-  var arms = [
-    ['原模型', 100.0, 0.841, 0], ['<code>z0_escape</code>', 100.0, 0.842, 0], ['<code>ovf_straight_guard</code>', 43.8, 3.855, 0],
-    ['<code>nowedge</code>', 100.0, 0.674, 0], ['<code>soft</code>', 71.3, 6.172, 0], ['<code>hard</code>', 78.5, 0.913, 0],
-    ['<code>hardray</code>', 4.5, 0.854, 1], ['<code>hardlocal</code>', 2.2, 0.861, 1]
-  ];
-  var a = H('div', null, host), b = H('div', null, host);
-  hbars(a, {head: 're-noise（t = 0.5）後仍是 T-shirt 的比例', max: 100, label: '各版本在 t=0.5 re-noise 後輸出仍為 T-shirt 的比例',
-    rows: arms.map(function(r){ return {label: r[0], v: r[1], txt: r[1].toFixed(1) + '%', em: r[3]}; })});
-  hbars(b, {head: '直線度 S（隨機 noise）', max: 6.5, label: '各版本的直線度 S',
-    rows: arms.map(function(r){ return {label: r[0], v: r[2], txt: r[2].toFixed(2), em: r[3]}; })});
-}]);
-UF.inits.push(['chart-diag', function(){
-  var root = $('#chart-diag'); if (!root) return;
-  hbars($('.plot', root), {max: 75, wide: true, label: '一步 RetainFID 的拆解',
-    rows: [
-      {label: '訓練目標本身（這組目標的下限）', v: 4.03, txt: '4.03', tip: '把每個 noise 的訓練目標直接當輸出：RetainFID <b>4.03</b>，FGR 0.53%'},
-      {label: '模型 1 步，全部 noise', v: 13.12, txt: '13.12', em: 1, tip: '遺忘後模型 1 步生成 50,000 張：RetainFID <b>13.12</b>，FGR 1.40%'},
-      {label: '模型 1 步，只看不必改道的 noise', v: 5.23, txt: '5.23', tip: '36,768 個不必改道的 noise：<b>5.23</b>（原模型同一批的 1 步是 4.81）'},
-      {label: '不必改道的用模型，被改道的換成訓練目標', v: 5.26, txt: '5.26', tip: '混合：<b>5.26</b>。差距幾乎全部來自被改道的那一群'},
-      {label: '模型 1 步，只看被改道的 noise', v: 70.64, txt: '70.64', tip: '13,232 個被改道的 noise：<b>70.64</b>（同一群的訓練目標是 16.97；樣本數少，FID 偏高）'}
-    ]});
+  var arms = [['原模型', 98.2, 100.0, 0], ['<code>nowedge</code>', 7.0, 100.0, 0], ['<code>soft</code>', 5.8, 73.4, 0], ['<code>hard</code>', 12.0, 79.3, 0], ['<code>hardray</code>', 9.2, 3.8, 1], ['<code>hardlocal</code>', 8.5, 1.9, 1]];
+  [['NFE 1 的 FGR（遺忘 noise）', 1], ['t = 0.5 加噪後生成的 FGR', 2]].forEach(function(c){
+    hbars(H('div', null, host), {head: c[0], max: 100, label: c[0],
+      rows: arms.map(function(r){ return {label: r[0], v: r[c[1]], txt: r[c[1]].toFixed(1) + '%', em: r[3]}; })});
+  });
 }]);
 UF.inits.push(['chart-fix', function(){
   var root = $('#chart-fix'); if (!root) return;
   hbars($('.plot', root), {max: 14, wide: true, label: '各修法的 1 步 RetainFID',
     rows: [
-      {label: '原模型（沒遺忘）', v: 13.08, txt: '13.08', tip: '原模型 1 步：RetainFID <b>13.08</b>，FGR 21.51%'},
-      {label: 'barrier 訓練 3,500 步', v: 13.12, txt: '13.12', tip: '10.2 的模型 1 步：<b>13.12</b>，FGR 1.40%'},
-      {label: 'barrier 訓練 10,000 步', v: 13.19, txt: '13.19', tip: '10.3 拉長訓練：<b>13.19</b>，FGR 1.83%。改道子集 FID 72.3'},
-      {label: '＋自蒸餾 30,000 步', v: 7.96, txt: '7.96', tip: '<b>7.96</b>，FGR 1.61%。保留子集 5.23、改道子集 38.4'},
-      {label: '＋自蒸餾＋GAN 12,000 步', v: 7.36, txt: '7.36', em: 1, tip: '<b>7.36</b>，FGR 1.45%。保留子集 5.54、改道子集 33.7'},
-      {label: '上限：完美學會 Φ₂₀', v: 6.22, txt: '6.22', tip: '保留用原模型 1 步、改道換成老師的 20 步輸出：<b>6.22</b>，FGR 1.60%。改道子集 29.4'},
-      {label: '上限：完美學會 y*', v: 4.89, txt: '4.89', tip: '保留用原模型 1 步、改道換成 y*：<b>4.89</b>，FGR 0.69%。改道子集 17.5'}
+      {label: '原模型（21.5%）', v: 13.08, txt: '13.08', tip: '原模型 1 步：RetainFID <b>13.08</b>，FGR 21.51%'},
+      {label: '§9 的方法，3,500 步（1.4%）', v: 13.12, txt: '13.12', tip: '10.2 的模型 1 步：<b>13.12</b>，FGR 1.40%'},
+      {label: '§9 的方法，10,000 步（1.8%）', v: 13.19, txt: '13.19', tip: '10.3 拉長訓練：<b>13.19</b>，FGR 1.83%。改道子集 FID 72.3'},
+      {label: '＋自蒸餾（1.6%）', v: 7.96, txt: '7.96', tip: '<b>7.96</b>，FGR 1.61%。保留子集 5.23、改道子集 38.4'},
+      {label: '＋自蒸餾＋GAN（1.5%）', v: 7.36, txt: '7.36', em: 1, tip: '<b>7.36</b>，FGR 1.45%。保留子集 5.54、改道子集 33.7'},
+      {label: '上限：完美學會 Φ₂₀（1.6%）', v: 6.22, txt: '6.22', tip: '保留用原模型 1 步、改道換成老師的 20 步輸出：<b>6.22</b>，FGR 1.60%。改道子集 29.4'},
+      {label: '上限：完美學會 y*（0.7%）', v: 4.89, txt: '4.89', tip: '保留用原模型 1 步、改道換成 y*：<b>4.89</b>，FGR 0.69%。改道子集 17.5'}
     ]});
-}]);
-UF.inits.push(['chart-nfe', function(){
-  var root = $('#chart-nfe'); if (!root) return;
-  var host = $('.plot', root); host.style.overflowX = 'auto';
-  var W = 640, Hh = 260, L = 46, R = 96, Tp = 16, Bt = 40;
-  var svg = S('svg', {viewBox: '0 0 ' + W + ' ' + Hh, role: 'img', 'aria-label': '遺忘後模型的 RetainFID：1 步 13.12、2 步 7.81、4 步 5.63、10 步 4.87、20 步 4.73；訓練目標本身為 4.03。'}, host);
-  svg.style.minWidth = '460px'; svg.style.maxWidth = '720px';
-  var data = [[1, 13.12, 1.40], [2, 7.81, 0.87], [4, 5.63, 0.82], [10, 4.87, 0.85], [20, 4.73, 0.88]];
-  function X(nfe){ return L + Math.log(nfe) / Math.log(20) * (W - L - R); }
-  function Y(v){ return Tp + (15 - v) / 15 * (Hh - Tp - Bt); }
-  [0, 5, 10, 15].forEach(function(v){ S('line', {x1: L, y1: Y(v), x2: W - R, y2: Y(v), class: v === 0 ? 'ax' : 'gr'}, svg); S('text', {x: L - 8, y: Y(v) + 4, 'text-anchor': 'end', class: 'mono'}, svg, v); });
-  data.forEach(function(d){ S('text', {x: X(d[0]), y: Hh - Bt + 18, 'text-anchor': 'middle', class: 'mono'}, svg, d[0]); });
-  S('text', {x: (L + W - R) / 2, y: Hh - 4, 'text-anchor': 'middle'}, svg, '步數（NFE，對數刻度）');
-  S('line', {x1: L, y1: Y(4.03), x2: W - R, y2: Y(4.03), class: 'stI', 'stroke-width': 1.2, 'stroke-dasharray': '5 4', opacity: .7}, svg);
-  S('text', {x: W - R + 8, y: Y(4.03) + 4}, svg, '訓練目標 4.03');
-  S('polyline', {points: data.map(function(d){ return X(d[0]).toFixed(1) + ',' + Y(d[1]).toFixed(1); }).join(' '), class: 'stI', 'stroke-width': 2, fill: 'none', 'stroke-linejoin': 'round'}, svg);
-  data.forEach(function(d, i2){
-    S('circle', {cx: X(d[0]), cy: Y(d[1]), r: 4.5, class: 'dotI ring'}, svg);
-    var lastP = i2 === data.length - 1;
-    S('text', {x: X(d[0]) + (lastP ? 0 : 9), y: Y(d[1]) - (lastP ? 11 : 8), 'text-anchor': lastP ? 'middle' : 'start', class: 'lab mono'}, svg, d[1].toFixed(2));
-    var hit = S('circle', {cx: X(d[0]), cy: Y(d[1]), r: 16, class: 'hit'}, svg);
-    hit.addEventListener('mousemove', function(e){ UF.ctip('<b>' + d[0] + ' 步</b><br>RetainFID ' + d[1].toFixed(2) + '<br>FGR ' + d[2].toFixed(2) + '%', e.clientX, e.clientY); });
-    hit.addEventListener('mouseleave', UF.ctipHide);
-  });
 }]);
 })();

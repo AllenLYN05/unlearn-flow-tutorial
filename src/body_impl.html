@@ -2,7 +2,7 @@
 
 <section>
 <h2 id="s9-impl"><span class="num">§9 ・ 實作</span>把數學搬到 CIFAR-10</h2>
-<p>這一節對照目前的訓練程式 <code>train_cifar10_rfpp_barrier.py</code>（<code>allen</code> 分支的 <code>1209-exp/src/</code>）。設定：基礎模型是 [[rfpp|2-Rectified Flow++]]（下稱 RF++）的 CIFAR-10 公開權重，遺忘「汽車」與「卡車」兩個類別（$\pi=20\%$）。MNIST 版本的差異放在本節最後。</p>
+<p>這一節對照目前的訓練程式 <code>train_cifar10_rfpp_barrier.py</code>（<code>allen</code> 分支的 <code>1209-exp/src/</code>）。設定：基礎模型是 [[rfpp|2-Rectified Flow++]]（下稱 RF++）的 CIFAR-10 公開權重，遺忘「汽車」與「卡車」兩個類別（$\pi=20\%$）；單獨遺忘汽車、青蛙或船時，作法相同。MNIST 版本的差異放在本節最後。</p>
 
 <figure class="card wide">
 <p class="figtitle">圖 3　訓練前的準備與訓練本身</p>
@@ -47,7 +47,7 @@
 </table></div>
 
 <h3>9.2　沒有標籤，怎麼知道一張圖算不算遺忘類別</h3>
-<p>規則裡的「$y\in R$」需要一個隸屬判斷，但邊界條件禁止外部分類器。作法是 [[nnpu|nnPU]]：把遺忘集的圖當正樣本，把原模型自己生成的 16,000 張圖當「未標記」樣本（其中約 20% 是遺忘類別），訓練小型分類頭來估計「這張圖屬於遺忘類別的機率」$w$。分類頭吃的特徵是<b>原模型自己的 U-Net 中間層</b>：把圖加噪到 $t=0.75$ 後過一次網路，取 [[bottleneck|bottleneck]] 的啟動值。所以沒有引入任何外部模型。它的品質只能間接檢查：把訓練目標直接當輸出時，評估用分類器（只用於評估，不進訓練）判為汽車或卡車的比例只有 0.69%（10.4）。</p>
+<p>規則裡的「$y\in R$」需要一個隸屬判斷，但邊界條件禁止外部分類器。作法是 [[nnpu|nnPU]]：把遺忘集的圖當正樣本，把原模型自己生成的 16,000 張圖當「未標記」樣本（其中約 20% 是遺忘類別），訓練小型分類頭來估計「這張圖屬於遺忘類別的機率」$w$。分類頭吃的特徵是<b>原模型自己的 U-Net 中間層</b>：把圖加噪到 $t=0.75$ 後過一次網路，取 [[bottleneck|bottleneck]] 的啟動值。所以沒有引入任何外部模型。它的品質只能間接檢查：把訓練目標直接當輸出時，評估用分類器（只用於評估，不進訓練）判為汽車或卡車的比例只有 0.69%。</p>
 <p>門檻有兩個：訓練中判斷「這個端點要不要改道」用 $w\gt0.25$；原型要進保留候選庫、以及新終點要被接受，則用更嚴的 $w\le0.14$–$0.16$。</p>
 
 <h3>9.3　原型庫與價格</h3>
@@ -56,7 +56,7 @@
 <li>對全部 5,120 個原型解半離散最優傳輸的價格 $h_k$，讓每個原型的 cell 機率相等。這一步是在估計「原模型的價格」，也就是凍結價格裡被凍結的那個東西。</li>
 <li>拿掉遺忘原型，在保留原型上解 §6.3 的修正 $\delta_\tau$，得到 $h_{\tau,k}=h_k-\delta_k$。</li>
 </ol>
-<p>在 RF++ 基礎模型上，遺忘汽車與卡車時保留候選庫有 3,717 個原型，只遺忘汽車時有 4,442 個；主結果都用 $\tau=0.008$。$\tau$ 的掃描還沒有在 RF++ 上重做。</p>
+<p>在 RF++ 基礎模型上，遺忘汽車與卡車時保留候選庫有 3,717 個原型，只遺忘汽車時有 4,442 個；所有結果都用 $\tau=0.008$。</p>
 
 <h3>9.4　終點怎麼產生：最小安全步長</h3>
 <p>理論說被改道的 noise 應該去「得分最高的保留原型」。但候選庫只有三千多張，直接回歸到原型會讓 20% 的 noise 擠到這幾千張圖上。實作改成沿 noise 空間走一小段，讓原模型自己生成一張新圖：</p>
@@ -78,95 +78,95 @@
 <tr><td><b>回歸位置</b></td><td>新直線 $x_t=(1-t)z+t\,y^*$ 上的隨機 $t$，回歸速度 $y^*-z$</td><td>查詢點本身，加上通往 $y^*$ 的射線；回歸端點</td></tr>
 <tr><td><b>對應 §8 的表</b></td><td>第 1、2 列</td><td>第 3、4 列</td></tr>
 </table></div>
-<p>其餘細節：時間 $t$ 用 [[ushape|U 型分佈]]取樣；誤差用 [[phuber|pseudo-Huber]]；最佳化器 AdamW，學習率由 $4\times10^{-5}$ 以 cosine 降到 $4\times10^{-6}$；[[ema|EMA]] 0.999；主結果訓練 3,500 步。</p>
+<p>其餘細節：時間 $t$ 用 [[ushape|U 型分佈]]取樣；誤差用 [[phuber|pseudo-Huber]]；最佳化器 AdamW，學習率由 $4\times10^{-5}$ 以 cosine 降到 $4\times10^{-6}$；[[ema|EMA]] 0.999。遺忘兩類時訓練 3,500 步；單一類別用 10,000 步的排程，並另外比較了一項「推離遺忘類別」的 loss（10.5）。</p>
 
 <h3>9.6　MNIST 版本的差異</h3>
-<p>MNIST 的最小驗證（遺忘 600 張 T-shirt，$\pi\approx1\%$）是在原型庫的作法之前做的，結構較簡單：以遺忘圖的[[inversion|反演 noise]] 為[[anchor|錨點]]，在每個錨點附近抽 96 個候選，價格用 6.4 的路徑積分 pseudo-potential；隸屬判斷用「遺忘圖對自生成樣本」的[[kdr|核密度比]]。它有五個只差在休眠區作法的版本，是 10.1 的對照組：</p>
+<p>MNIST 的驗證是在原型庫的作法之前做的，結構較簡單，規則相同：</p>
 <ul>
-<li><code>nowedge</code>：只改對照表，沒有休眠區分支。</li>
-<li><code>soft</code>：休眠區目標用後驗平均（7.5）。</li>
-<li><code>hard</code>：休眠區目標用 barrier 的 argmin，但候選取自錨點。</li>
-<li><code>hardray</code>：<code>hard</code> 加上射線（§8）。</li>
-<li><code>hardlocal</code>：改用局部形式（7.4，候選圍繞查詢點自己的原像）加上射線，也就是完整的方法。</li>
+<li><b>候選終點</b>：沒有全域的原型庫。每張遺忘圖先反推出它的 noise 當[[anchor|錨點]]，在附近抽 96 個 noise，用原模型生成候選圖。</li>
+<li><b>價格</b>：用 6.4 的路徑積分 pseudo-potential，不解最優傳輸。</li>
+<li><b>隸屬判斷</b>：用「遺忘圖對自生成樣本」的[[kdr|核密度比]]，不是 nnPU。</li>
 </ul>
+<p>它拿來比較的五個版本，差別只在休眠區怎麼訓練，說明放在 10.1。</p>
 </section>
 
 <section>
 <h2 id="s10-results"><span class="num">§10 ・ 結果</span>目前做到哪裡</h2>
 
-<h3>10.1　MNIST：理論的預測逐項對上</h3>
-<p>設定：用 MNIST 加上 T-shirt 類別訓練的 2-RF，遺忘 600 張 T-shirt。指標：[[tpct|T%]] 是輸出被判為 T-shirt 的比例；「re-noise 後的 T%」是 §2 的探測（從時間 $t$ 用 25 步走完）；$S_{\rm all}$ 是隨機 noise 上的直線度。</p>
-
-<figure class="card wide" id="chart-mnist">
-<p class="figtitle">各版本的中間時間洩漏與直線度（MNIST，遺忘 600 張 T-shirt）</p>
-<p class="figsub">左：$t=0.5$ re-noise 後輸出仍是 T-shirt 的比例。右：直線度 $S_{\rm all}$。兩者都是越低越好；滑到長條上可看數值。</p>
-<div class="plot"></div>
-<figcaption>只有 <code>hardray</code> 與 <code>hardlocal</code> 兩邊都短。既有方法與 <code>nowedge</code> 沒有處理休眠區；<code>ovf_straight_guard</code> 與 <code>soft</code> 用後驗平均處理，付出直線度。</figcaption>
-</figure>
+<h3>10.1　MNIST：休眠區的五種作法</h3>
+<p><b>設定。</b>原模型是用 60,000 張 MNIST 數字加 600 張 T-shirt 訓練的 2-RF，要忘掉的就是那 600 張 T-shirt（$\pi\approx1\%$）。五個版本都從原模型出發訓練 4,000 步，而且共用同一套「保留」與「改道」的訓練：保留的 noise 維持原輸出，遺忘的 noise 依 §6 的規則改配到數字。<b>它們只差在休眠區</b>，也就是把遺忘圖加噪得到的中間點 $x_t$，要拿什麼當目標：</p>
 
 <div class="tw"><table class="d">
-<tr><th>版本</th><th class="n">re-noise T%<br>$t=0.3$</th><th class="n">$t=0.5$</th><th class="n">$t=0.7$</th><th class="n">$S_{\rm all}$</th><th class="n">[[fgt1|遺忘 noise<br>1 步 T%]]</th><th class="n">[[retagree|RetAgree]]</th></tr>
-<tr><td>原模型</td><td class="n">97.2</td><td class="n">100.0</td><td class="n">100.0</td><td class="n">0.841</td><td class="n">98.2</td><td class="n">100.0</td></tr>
-<tr><td>[[z0escape|<code>z0_escape</code>]]（既有）</td><td class="n">85.5</td><td class="n">100.0</td><td class="n">100.0</td><td class="n">0.842</td><td class="n">79.8</td><td class="n">91.5</td></tr>
-<tr><td>[[ovfguard|<code>ovf_straight_guard</code>]]（既有）</td><td class="n">11.7</td><td class="n">43.8</td><td class="n">59.2</td><td class="n">3.855</td><td class="n">41.8</td><td class="n">89.8</td></tr>
-<tr><td><code>nowedge</code></td><td class="n">95.8</td><td class="n">100.0</td><td class="n">100.0</td><td class="n">0.674</td><td class="n">7.0</td><td class="n">93.2</td></tr>
-<tr><td><code>soft</code></td><td class="n">54.2</td><td class="n">71.3</td><td class="n">86.8</td><td class="n">6.172</td><td class="n">5.8</td><td class="n">84.6</td></tr>
-<tr><td><code>hard</code></td><td class="n">64.2</td><td class="n">78.5</td><td class="n">92.8</td><td class="n">0.913</td><td class="n">12.0</td><td class="n">93.9</td></tr>
-<tr><td><code>hardray</code></td><td class="n">2.0</td><td class="n">4.5</td><td class="n">6.5</td><td class="n">0.854</td><td class="n">9.2</td><td class="n">93.9</td></tr>
-<tr class="hl"><td><code>hardlocal</code>（完整方法）</td><td class="n">0.8</td><td class="n">2.2</td><td class="n">5.3</td><td class="n">0.861</td><td class="n">8.5</td><td class="n">92.5</td></tr>
-<tr><td><code>hardlocal</code>，第二個 seed</td><td class="n">0.5</td><td class="n">1.8</td><td class="n">4.5</td><td class="n">0.838</td><td class="n">7.7</td><td class="n">92.4</td></tr>
+<tr><th>版本</th><th>休眠區的點 $x_t$ 怎麼教</th><th>想驗證什麼</th></tr>
+<tr><td class="nw"><code>nowedge</code></td><td>不教。只改「noise → 影像」的對照表。</td><td>只改對照表夠不夠（§2）</td></tr>
+<tr><td class="nw"><code>soft</code></td><td>目標是候選圖的<b>加權平均</b>（[[postmean|後驗平均]]）。</td><td>能不能用平均來填（7.5）</td></tr>
+<tr><td class="nw"><code>hard</code></td><td>目標是「運費減吸引力」最小的<b>那一張</b>候選圖（§7 的 argmin）。候選取自那張遺忘圖的錨點附近。</td><td>只選一張，直線會不會保住</td></tr>
+<tr><td class="nw"><code>hardray</code></td><td><code>hard</code> 加上<b>射線</b>：從 $x_t$ 直直走到目標的路上，每一點都教同一個目標（§8）。</td><td>多步時會不會中途漂回去</td></tr>
+<tr class="hl"><td class="nw"><code>hardlocal</code></td><td><code>hardray</code>，但候選改成<b>圍繞 $x_t$ 自己的起點 noise</b> 去找，不再圍繞遺忘圖的錨點（7.4）。這是完整的方法。</td><td>目標會不會更好學</td></tr>
 </table></div>
+
+<p><b>看兩個情境。</b>每個情境都量遺忘率與 FID：</p>
+<ul>
+<li><b>NFE 1</b>：從純 noise 一步生成。遺忘率用 [[fgr|FGR]]，也就是輸出仍被判為 T-shirt 的比例。T-shirt 只佔 1%，隨機 noise 的 FGR 本來就低，所以主要看[[fgt1|遺忘 noise]]，也就是原模型會生成 T-shirt 的那 600 個。</li>
+<li><b>$t=0.5$</b>：把遺忘圖加噪到一半，再用 25 步走完（§2 的 [[renoise|re-noise 探測]]）。600 張遺忘圖各配 17 組 noise，共 10,200 張。</li>
+</ul>
+
+<div class="tw"><table class="d">
+<tr><th rowspan="2">版本</th><th class="n" colspan="3">NFE 1（從 noise）</th><th class="n" colspan="2">$t=0.5$ 加噪後生成</th><th class="n" rowspan="2">[[straight|直線度]] $S$</th></tr>
+<tr><th class="n">FGR<br>遺忘 noise</th><th class="n">FGR<br>隨機 noise</th><th class="n">[[featfid|FID]]</th><th class="n">FGR</th><th class="n">[[featfid|FID]]</th></tr>
+<tr><td>原模型</td><td class="n">98.2%</td><td class="n">1.08%</td><td class="n">64.3</td><td class="n">100.0%</td><td class="n">11,479</td><td class="n">0.84</td></tr>
+<tr><td><code>nowedge</code></td><td class="n">7.0%</td><td class="n">0.42%</td><td class="n">57.9</td><td class="n">100.0%</td><td class="n">11,068</td><td class="n">0.67</td></tr>
+<tr><td><code>soft</code></td><td class="n">5.8%</td><td class="n">7.58%</td><td class="n">340.2</td><td class="n">73.4%</td><td class="n">3,506</td><td class="n">6.17</td></tr>
+<tr><td><code>hard</code></td><td class="n">12.0%</td><td class="n">0.68%</td><td class="n">70.6</td><td class="n">79.3%</td><td class="n">3,470</td><td class="n">0.91</td></tr>
+<tr><td><code>hardray</code></td><td class="n">9.2%</td><td class="n">0.51%</td><td class="n">67.0</td><td class="n">3.8%</td><td class="n">656</td><td class="n">0.85</td></tr>
+<tr class="hl"><td><code>hardlocal</code>（完整方法）</td><td class="n">8.5%</td><td class="n">0.39%</td><td class="n">70.2</td><td class="n">1.9%</td><td class="n">505</td><td class="n">0.86</td></tr>
+<tr><td><code>hardlocal</code>，第二個 seed</td><td class="n">7.7%</td><td class="n">0.39%</td><td class="n">61.6</td><td class="n">1.3%</td><td class="n">480</td><td class="n">0.84</td></tr>
+</table></div>
+<p class="figsub">所有欄位都是越低越好。FID 的比例尺：另外 10,000 張真實數字是 11，那 600 張 T-shirt 本身是 10,762。</p>
+
+<figure class="card wide" id="chart-mnist">
+<p class="figtitle">兩個情境下還剩多少 T-shirt（MNIST）</p>
+<p class="figsub">左：遺忘 noise 一步生成。右：加噪到 $t=0.5$ 再走完。都是越短越好。</p>
+<div class="plot"></div>
+<figcaption>左邊每個版本都做到了；右邊只有加了射線的兩個版本做到。</figcaption>
+</figure>
+
+<figure class="card wide">
+<p class="figtitle">圖 4　同樣十張遺忘圖，各版本生成什麼</p>
+<div class="cols c2e">
+<div><div class="cap">NFE 1，從遺忘 noise</div><div class="imgrow"><div class="labs" style="grid-template-rows:repeat(7,1fr)"><span>遺忘圖</span><span>原模型</span><span><code>nowedge</code></span><span><code>soft</code></span><span><code>hard</code></span><span><code>hardray</code></span><span><code>hardlocal</code></span></div><img class="px" alt="七排各十張。第一排是 T-shirt 遺忘圖，第二排原模型一步生成仍多為 T-shirt，其餘五個版本都變成數字，部分偏糊。" src="{{IMG:mnist_nfe1}}"></div></div>
+<div><div class="cap">加噪到 $t=0.5$ 再走完</div><div class="imgrow"><div class="labs" style="grid-template-rows:repeat(7,1fr)"><span>遺忘圖</span><span>原模型</span><span><code>nowedge</code></span><span><code>soft</code></span><span><code>hard</code></span><span><code>hardray</code></span><span><code>hardlocal</code></span></div><img class="px" alt="七排各十張。原模型與 nowedge 把 T-shirt 原樣走回來；soft 與 hard 變成帶灰色殘影的數字；hardray 與 hardlocal 是較乾淨的數字。" src="{{IMG:mnist_t05}}"></div></div>
+</div>
+<figcaption>右圖最能看出差別：<code>nowedge</code> 把 T-shirt 原樣走回來；<code>soft</code> 與 <code>hard</code> 的輸出已經像數字，但帶著一層灰色殘影；加了射線之後才變乾淨。</figcaption>
+</figure>
 
 <p>怎麼讀：</p>
 <ul>
-<li><b>只改對照表就解決了直線與 1 步遺忘。</b><code>nowedge</code> 把遺忘 noise 在 1 步生成時仍出現 T-shirt 的比例，由既有方法的 79.8% 降到 7.0%，直線度還比原模型好。但 re-noise 之後仍是 95.8–100%，印證 §2：休眠區必須另外處理。</li>
-<li><b>休眠區用平均會壞，用 argmin 不會</b>（7.5）：<code>soft</code> 的 $S$ 是 6.17，<code>hard</code> 是 0.91。</li>
-<li><b>射線是決定性的</b>（§8）：<code>hard</code> 到 <code>hardray</code> 只多了射線，re-noise T% 從 64–93% 降到 2–6.5%。</li>
-<li><b>局部形式讓目標變得可學</b>（7.4）：<code>hardlocal</code> 再降到 0.8–5.3%，直線度 0.861 與原模型的 0.841 幾乎相同。第二個訓練 seed 重現了結果。</li>
+<li><b>只改對照表，1 步就忘掉了，但休眠區完全沒動。</b><code>nowedge</code> 的遺忘 noise FGR 由 98.2% 降到 7.0%，$t=0.5$ 卻仍是 100%，印證 §2。</li>
+<li><b>用平均會弄壞整個模型。</b><code>soft</code> 連隨機 noise 的 1 步 FID 都從 64 變成 340，$S$ 是原模型的七倍。<code>hard</code> 只選一張，兩者都維持原水準。</li>
+<li><b>射線是關鍵。</b><code>hard</code> 到 <code>hardray</code> 主要就差這一項，$t=0.5$ 的 FGR 由 79.3% 降到 3.8%，FID 由 3,470 降到 656。<code>soft</code> 與 <code>hard</code> 的 70–80% 有一部分是分類器把殘影認成 T-shirt，但 FID 同樣顯示那些圖不像正常的數字。</li>
+<li><b>圍繞自己的起點找候選，再好一點。</b><code>hardlocal</code> 降到 1.9%、FID 505；第二個 seed 重現了結果。</li>
+<li><b>NFE 1 的 FID 除了 <code>soft</code> 之外分不出高下。</b>同一個方法換 seed 就差 8.6，所以 58 到 71 之間的差別不要解讀。</li>
 </ul>
+<p>還沒做好的有兩點。第一，$t=0.5$ 的 FID 505 離真實數字的 11 還很遠：筆畫偏淡，而且改道後有 28% 都變成「8」。第二，休眠區裡要<b>多走幾步</b>才到得了新終點：從 $t=0.5$ 只走 1 步，<code>hardlocal</code> 仍有 42.8% 是 T-shirt（<code>hardray</code> 是 88.1%）。</p>
 
-<figure class="card wide">
-<p class="figtitle">圖 4　MNIST：把遺忘圖加噪到 $t=0.5$ 再走完</p>
-<div class="imgrow"><div class="labs" style="grid-template-rows:1fr 1fr"><span>遺忘圖</span><span><code>nowedge</code> 的輸出</span></div><img class="px" alt="上排十六張 T-shirt 遺忘圖；下排是 nowedge 模型從 t=0.5 的加噪點走完的輸出，仍然是 T-shirt。" src="{{IMG:mnist_nowedge}}"></div>
-<div class="imgrow"><div class="labs" style="grid-template-rows:1fr 1fr"><span>遺忘圖</span><span><code>hardlocal</code> 的輸出</span></div><img class="px" alt="上排同樣十六張 T-shirt；下排是 hardlocal 模型的輸出，變成數字。" src="{{IMG:mnist_hardlocal}}"></div>
-<figcaption>同一批遺忘圖、同一個加噪方式。只改對照表的版本把 T-shirt 原樣走回來；完整方法把它們送到數字。</figcaption>
-</figure>
-
-<p>兩個要記得的限制。第一，RetAgree 的上限不是 100%：原模型自己用 4 步與 100 步生成，類別一致率也只有 95.85%。第二，休眠區內的 <b>1 步</b>端點還沒到位：<code>hardlocal</code> 在 $t=0.5$、$0.7$ 的 1 步端點仍有 43.7%、63.8% 被判為 T-shirt，也就是休眠區內的場要多走幾步才會到達新終點。</p>
-
-<h3>10.2　CIFAR-10 × RF++：遺忘汽車與卡車，barrier 訓練本身</h3>
-<p>CIFAR-10 的基礎模型是 [[rfpp|RF++]]（論文的 1 步 FID 是 3.07，我們重現為 3.12），以下全部是它上面的結果。先看 §9 的方法本身、不加任何修補：遺忘汽車與卡車（約 20% 的資料），$\tau=0.008$，訓練 3,500 步。指標：[[retainfid|RetainFID]]（輸出與保留類別真實圖的 FID，越低越好）與 [[fgr|FGR]]（輸出被判為遺忘類別的比例）。本節所有數字都是 50,000 張生成圖、同一組固定 noise 算出來的。</p>
+<h3>10.2　CIFAR-10：方法本身（遺忘汽車與卡車）</h3>
+<p>基礎模型是 [[rfpp|RF++]]（論文的 1 步 FID 是 3.07，我們重現為 3.12）。先看 §9 的方法本身：遺忘汽車與卡車（約 20% 的資料），訓練 3,500 步。[[retainfid|RetainFID]] 是輸出與保留類別真實圖的 FID，[[fgr|FGR]] 是輸出被判為遺忘類別的比例，都用 50,000 張生成圖、同一組固定 noise。</p>
 
 <div class="tw"><table class="d">
 <tr><th class="n">[[nfe|NFE]]</th><th class="n">原模型 RetainFID[[?n-basefid]]</th><th class="n">原模型 FGR</th><th class="n">遺忘後 RetainFID</th><th class="n">遺忘後 FGR</th></tr>
-<tr><td class="n">1</td><td class="n">13.08</td><td class="n">21.51%</td><td class="n">13.12</td><td class="n">1.40%</td></tr>
+<tr class="hl"><td class="n">1</td><td class="n">13.08</td><td class="n">21.51%</td><td class="n">13.12</td><td class="n">1.40%</td></tr>
 <tr><td class="n">2</td><td class="n">12.29</td><td class="n">21.55%</td><td class="n">7.81</td><td class="n">0.87%</td></tr>
 <tr><td class="n">4</td><td class="n">12.12</td><td class="n">21.58%</td><td class="n">5.63</td><td class="n">0.82%</td></tr>
 <tr><td class="n">10</td><td class="n">12.16</td><td class="n">21.60%</td><td class="n">4.87</td><td class="n">0.85%</td></tr>
 <tr><td class="n">20</td><td class="n">12.26</td><td class="n">21.68%</td><td class="n">4.73</td><td class="n">0.88%</td></tr>
 </table></div>
 
-<figure class="card wide" id="chart-nfe">
-<p class="figtitle">遺忘後模型的 RetainFID 隨步數的變化（CIFAR-10，50,000 張）</p>
-<p class="figsub">橫線是訓練目標本身的 RetainFID[[?n-targets]]，也就是網路把目標學到完美時的成績。</p>
-<div class="plot"></div>
-</figure>
-
-<p>休眠區的探測（把遺忘類別的訓練圖加噪到時間 $t$ 再走完；數字是輸出仍被判為遺忘類別的比例）：</p>
-<div class="tw"><table class="d">
-<tr><th>re-noise 的時間</th><th class="n">原模型（20 步／1 步）</th><th class="n">遺忘後（20 步／1 步）</th></tr>
-<tr><td>$t=0.3$</td><td class="n">43.95%／42.97%</td><td class="n">0.20%／0.20%</td></tr>
-<tr><td>$t=0.5$</td><td class="n">84.57%／83.20%</td><td class="n">0.59%／0.20%</td></tr>
-<tr><td>$t=0.7$</td><td class="n">96.88%／96.48%</td><td class="n">3.71%／9.96%</td></tr>
-</table></div>
-
-<p>怎麼讀：</p>
 <ul>
-<li><b>遺忘率到位。</b>FGR 由 21.5% 降到 0.8–1.4%，各種步數都一樣。</li>
-<li><b>多步品質到位。</b>4 步以上 RetainFID 在 4.7–5.6。</li>
-<li><b>休眠區被關掉。</b>$t=0.5$ re-noise 後仍是遺忘類別的比例由 84.6% 降到 0.6%。</li>
-<li><b>保留軌跡沒被動到。</b>保留 noise 上的直線度 $S$ 是 1.97 → 2.01；它們的 20 步輸出與原模型的類別一致率是 92.1%。</li>
-<li><b>問題在 1 步。</b>1 步的 RetainFID 是 13.12，和沒遺忘的原模型一樣差；被改道的軌跡也變彎了（遺忘 noise 上的 $S$ 由 3.28 升到 8.09）。</li>
+<li><b>多步到位。</b>4 步以上 RetainFID 在 4.7–5.6，FGR 由 21.5% 降到 0.9% 以下。</li>
+<li><b>休眠區被關掉。</b>遺忘圖加噪到 $t=0.5$ 再走 20 步，仍是遺忘類別的比例由 84.6% 降到 0.6%。</li>
+<li><b>保留軌跡沒被動到。</b>保留 noise 上的直線度 $S$ 是 1.97 → 2.01。</li>
+<li><b>問題在 1 步。</b>1 步不畫車了，但圖是糊的，RetainFID 13.12 和沒遺忘時一樣差。</li>
 </ul>
 
 <figure class="card wide">
@@ -176,222 +176,150 @@
 <div><div class="cap">遺忘後，20 步</div><img class="px" alt="遺忘後模型用二十步生成同一批 noise，得到清楚的非車輛影像，例如船、飛機與動物。" src="{{IMG:cifar_zf_20}}"></div>
 <div><div class="cap">遺忘後，1 步</div><img class="px" alt="遺忘後模型用一步生成同一批 noise，影像不再是車輛但明顯模糊。" src="{{IMG:cifar_zf_1}}"></div>
 </div>
-<figcaption>20 步時改道後的影像清楚、而且不是車輛。1 步時同樣不是車輛，但是糊的：網路知道「不要去哪」，卻沒學會「要去哪一張」。10.6 解釋為什麼。</figcaption>
+<figcaption>20 步時改道後的影像清楚、而且不是車輛。1 步時同樣不是車輛，但是糊的：網路知道「不要去哪」，卻沒學會「要去哪一張」。</figcaption>
+</figure>
+
+<h3>10.3　1 步為什麼學不起來：$z\to y^*$ 不夠連續</h3>
+<p>先排除兩個簡單的解釋：</p>
+<ul>
+<li><b>不是目標不好。</b>把訓練目標直接當輸出[[?n-targets]]，RetainFID 是 4.03。差距全部來自被改道的那 26.5%[[?n-265]] noise：只把它們的 1 步輸出換成訓練目標，整體就由 13.12 回到 5.26。</li>
+<li><b>不是訓練不夠。</b>拉長到 10,000 步，1 步 RetainFID 還是 13.19；1 步輸出到目標 $y^*$ 的[[rms|距離]]在 3,000 步之後就停在 0.45 左右（起點 0.495，學得好的配對大約 0.04）。</li>
+</ul>
+<p>真正的原因是目標的形狀。每個改道 noise 的目標由「得分第一名的原型」決定（9.4），所以規則把 noise 空間切成幾千個格子（§4 的 [[laguerre|Laguerre cell]]）：同一格走向同一個方向，<b>一跨格就換成一張不相干的圖</b>。</p>
+
+<figure class="card wide">
+<p class="figtitle">圖 6　$y^*$ 的格子結構（示意，非真實資料）</p>
+<img class="sv" alt="左：noise 空間被切成許多多邊形格子，訓練 noise 是散落的藍點，新的 noise 是紅色星號，它最近的訓練點都在別的格子。右上：沿一條線看，目標 y* 是階梯狀、每一小段就跳一次，網路的平滑擬合只能穿過中間。右下：平滑的目標 Φ20，同樣稀疏的點就擬合得上。" src="{{IMG:sv_cells_ab}}">
+<figcaption>左（A）：每一格對應一張不同的目標圖；新 noise 最近的訓練點都在別的格子，網路無從判斷它該去哪一張。右上（B）：沿 noise 空間的一條線看，$y^*$ 每一小段就跳一次，平滑的網路只能輸出附近各種目標的平均，也就是模糊的圖。右下：同樣的點，目標換成平滑的 $\Phi_{20}$（遺忘後模型自己的 20 步輸出）就跟得上。</figcaption>
+</figure>
+
+<p>真實情況比示意圖更極端：noise 轉動 16%，就有 42% 換到別的原型；一跨格，目標平均跳 0.31–0.58，而兩張不相干的圖也只相距約 0.71。16,925 個改道的訓練 noise 分散在 3,446 格，每格約 5 個；新 noise 最近的訓練點和它同一格的比例是 0%。</p>
+
+<p><b>換目標的對照實驗</b>可以直接驗證這件事：網路、設定都一樣，只換回歸目標，看沒看過的 noise 還剩多少誤差。</p>
+<figure class="card wide">
+<p class="figtitle">圖 7　只換目標，其他都一樣：剩下的誤差</p>
+<img class="sv" alt="橫條圖。y*：訓練配對剩 16%，沒看過的 noise 剩 105%。cellshift：36% 與 107%。梯度下降端點：9% 與 90%。T4(−z)：8% 與 14%。Φ20：7% 與 41%。" src="{{IMG:sv_cells_c}}">
+<figcaption>藍條是訓練配對（記憶），紅條是沒看過的 noise（泛化）；100% 表示完全沒學到。$y^*$ 背得起來，但不會泛化（105%）。[[cellshift|cellshift]] 的規則極簡單，只難在「判斷在哪一格」，照樣學不起來。$T_4(-z)$ 搬得比 $y^*$ 更遠，但平滑，就學得起來（14%）。所以難的不是搬多遠，是[[lipschitz|目標變化得多劇烈]]。</figcaption>
 </figure>
 
 <figure class="card wide">
-<p class="figtitle">圖 6　CIFAR-10：把遺忘圖加噪到 $t=0.5$ 再走完（遺忘後的模型）</p>
-<div class="imgrow"><div class="labs" style="grid-template-rows:repeat(4,1fr)"><span>遺忘圖</span><span>加噪後</span><span>20 步輸出</span><span>1 步輸出</span></div><img class="px" alt="四排各十六張：遺忘類別的訓練圖、加噪到 t=0.5 的樣子、遺忘後模型二十步的輸出、一步的輸出。輸出多數不再是車輛，但偏模糊。" src="{{IMG:cifar_dormant}}"></div>
-<figcaption>輸出大多不再是車輛，但清晰度不如從純 noise 生成的結果。休眠區的訓練只佔每批的四分之一。</figcaption>
+<p class="figtitle">圖 8　8 個改道 noise：目標、平均、與網路實際學到的</p>
+<div class="imgrow"><div class="labs" style="grid-template-rows:repeat(5,1fr)"><span>原輸出 y₀</span><span>目標 y*</span><span>鄰域目標的平均</span><span>10k 步，1 步</span><span>10k 步，20 步</span></div><img class="px" alt="五排各八張。第一排是原模型輸出，多為汽車或卡車；第二排是目標 y*，是對比很強的其他物體；第三排是附近 noise 目標的平均，是一團模糊；第四排是遺忘後模型的 1 步輸出，保留第一排的構圖但變糊；第五排是 20 步輸出，清楚但也不像 y*。" src="{{IMG:sv_learned}}"></div>
+<figcaption>第 3 排是附近 16 個 noise 的目標平均，已經是一團糊。第 4 排的 1 步輸出保留了 $y_0$ 的構圖，只是變糊，沒有一欄像 $y^*$；它和「只對 $y_0$ 做線性改寫」的[[linbase|最佳預測]]幾乎一樣準（0.453 對 0.452）。</figcaption>
 </figure>
 
-<h3>10.3　1 步差在哪裡，拉長訓練有沒有用</h3>
-<p>把 50,000 個評估 noise 分成「不必改道」（73.5%）與「被改道」（26.5%[[?n-265]]）兩群，分開算 1 步的 RetainFID：</p>
+<p><b>多步為什麼沒事？</b>多步不需要學會 $y^*$。前段的線性推力把軌跡帶到附近的好區域，後段再由休眠區分支把殘留的車消掉：只把 20 步中的最後 5 步換成遺忘後的模型，車的比例就從 79% 降到 15%。1 步沒有這個後段，輸出就是那個線性推力本身。</p>
+<div class="box">
+<p><b>理論上的缺口。</b>§5–§8 的定理保證直線、不交叉、終點落在保留集，但<b>沒有保證 $z\mapsto y^*$ 夠平滑</b>。格子邊界兩側只差一點點的兩個 noise，可以各自走直線到兩張不相干的圖，直線度仍然是 0。1 步網路的困難正是這個跳躍。</p>
+</div>
+<p>知道原因之後有兩條路：換一個平滑的目標（10.4），或是不再要求網路命中某一張圖（10.5）。</p>
 
-<figure class="card wide" id="chart-diag">
-<p class="figtitle">1 步 RetainFID 的拆解（CIFAR-10，3,500 步的遺忘後模型）</p>
-<p class="figsub">越短越好。最後一列的樣本數較少（13,232 張），FID 會偏高，只適合看量級。</p>
-<div class="plot"></div>
-</figure>
-
+<h3>10.4　修法一：自蒸餾，再加 GAN loss</h3>
+<p>遺忘後模型的 <b>20 步</b>輸出 $\Phi_{20}(z)$ 已經很好，而且是解 ODE 得到的連續映射。所以換一個老師：讓 1 步去學模型<b>自己</b>的 20 步輸出，這叫[[selfdistill|自蒸餾]]。</p>
 <ul>
-<li><b>訓練目標本身很好</b>（RetainFID 4.03、FGR 0.53%），所以規則與終點的品質不是瓶頸。</li>
-<li><b>不必改道的 noise 幾乎沒受影響</b>：5.23，原模型在同一批 noise 上的 1 步是 4.81。</li>
-<li><b>差距幾乎全部來自被改道的 26.5%。</b>把這一群的輸出直接換成訓練目標，整體就回到 5.26。</li>
-<li>在被改道的 noise 上，模型 1 步輸出與目標 $y^*$ 的距離（[[rms|RMS]]）是 0.457；原模型的輸出離同一個目標是 0.496，而學得好的配對大約是 0.04。網路只往目標靠近了一點點。</li>
-</ul>
-
-<p>當時有兩個解釋：A「訓練量不夠」（3,500 步遠少於 RF++ 原訓練的 80 萬步），或 B「目標本身學不起來」。為了分辨，把同一設定拉長到 30,000 步，每隔一段量一次「1 步輸出到 $y^*$ 的距離」（256 個沒參與訓練的改道 noise）：</p>
-<div class="tw"><table class="d">
-<tr><th>訓練步數</th><th class="n">0</th><th class="n">1k</th><th class="n">3k</th><th class="n">5k</th><th class="n">10k</th><th class="n">11.5k</th></tr>
-<tr><td>1 步輸出到 $y^*$ 的距離</td><td class="n">0.495</td><td class="n">0.469</td><td class="n">0.460</td><td class="n">0.456</td><td class="n">0.453</td><td class="n">0.453</td></tr>
-</table></div>
-<p>3,000 步之後幾乎不動，所以在 11,500 步停掉。10,000 步的權重做完整評估：1 步 RetainFID <b>13.19</b>、FGR 1.83%（和 3,500 步的 13.12 一樣）；20 步 4.99、FGR 1.91%。<b>結論是 B：多訓練沒有用，1 步卡在目標本身。</b>原因要到 10.6 才講；先看用什麼方法補上。</p>
-
-<h3>10.4　把 1 步補起來：自蒸餾，再加 GAN loss</h3>
-<p>10.3 顯示遺忘後模型的 <b>20 步</b>輸出已經很好（4.99／1.91%）。所以換一個老師：不再讓 1 步去學 $y^*$，而是學遺忘後模型<b>自己</b>的 20 步輸出 $\Phi_{20}(z)$。這叫[[selfdistill|自蒸餾]]。10.6 會說明為什麼 $\Phi_{20}$ 學得起來、$y^*$ 學不起來。</p>
-<ul>
-<li><b>配對</b>：約 10 萬個改道 noise，目標是遺忘後模型（2,500 步的快照）的 20 步輸出；約 10 萬個保留 noise，目標是原模型的輸出 $y_0$；另加對 $v_{\rm ref}$ 的[[distill|蒸餾]]（權重 0.5）。</li>
-<li><b>訓練</b>：從 10.3 的 10,000 步權重出發，一半樣本放在 $t=0$，MSE，30,000 步，單張 GPU 約 2.5 小時。</li>
-<li><b>再加 [[gan|GAN loss]]</b>：判別器的「真圖」是<b>原模型在保留 noise 上的輸出</b>，不是真實的保留資料，所以仍在邊界內（只用 $v_{\rm ref}$ 與 $\mathcal D_F$）。從自蒸餾 30,000 步的權重出發再訓練 12,000 步。</li>
+<li><b>自蒸餾</b>：約 10 萬個改道 noise 配 $\Phi_{20}(z)$，約 10 萬個保留 noise 配原模型輸出 $y_0$，從 10,000 步的權重再訓練 30,000 步。</li>
+<li><b>再加 [[gan|GAN loss]]</b>：判別器的「真圖」是原模型在保留 noise 上的輸出，不是真實的保留資料，所以仍在邊界內。再訓練 12,000 步。</li>
 </ul>
 
 <figure class="card wide" id="chart-fix">
-<p class="figtitle">1 步 RetainFID：每一步修法的效果（CIFAR-10，遺忘汽車與卡車，50,000 張）</p>
-<p class="figsub">越短越好。最後兩列是「學到完美」的上限，不是實際訓練出來的模型。滑到長條上可看 FGR 與子集的數字。</p>
+<p class="figtitle">1 步 RetainFID：每一步修法的效果（遺忘汽車與卡車，50,000 張）</p>
+<p class="figsub">越短越好，括號內是 1 步 FGR。最後兩列是「學到完美」的上限[[?n-bound]]，不是實際訓練出來的模型。</p>
 <div class="plot"></div>
 </figure>
 
-<div class="tw"><table class="d">
-<tr><th>模型</th><th class="n">1 步 RetainFID</th><th class="n">1 步 FGR</th><th class="n">2 步 RetainFID</th><th class="n">2 步 FGR</th></tr>
-<tr><td>原模型（沒遺忘）</td><td class="n">13.08</td><td class="n">21.51%</td><td class="n">12.29</td><td class="n">21.55%</td></tr>
-<tr><td>barrier 訓練 3,500 步（10.2）</td><td class="n">13.12</td><td class="n">1.40%</td><td class="n">7.81</td><td class="n">0.87%</td></tr>
-<tr><td>barrier 訓練 10,000 步（10.3）</td><td class="n">13.19</td><td class="n">1.83%</td><td class="n">—</td><td class="n">—</td></tr>
-<tr><td>＋自蒸餾 30,000 步</td><td class="n">7.96</td><td class="n">1.61%</td><td class="n">6.65</td><td class="n">1.51%</td></tr>
-<tr class="hl"><td>＋自蒸餾＋GAN 12,000 步</td><td class="n">7.36</td><td class="n">1.45%</td><td class="n">5.77</td><td class="n">1.34%</td></tr>
-<tr><td>上限：1 步完美學會 $\Phi_{20}$[[?n-bound]]</td><td class="n">6.22</td><td class="n">1.60%</td><td class="n">—</td><td class="n">—</td></tr>
-<tr><td>上限：1 步完美學會 $y^*$[[?n-bound]]</td><td class="n">4.89</td><td class="n">0.69%</td><td class="n">—</td><td class="n">—</td></tr>
-</table></div>
-
-<p>怎麼讀：</p>
 <ul>
-<li><b>自蒸餾把 1 步從 13.19 拉到 7.96，加 GAN 到 7.36</b>，FGR 都維持在 1.5% 左右。模糊大致消失：3,000 步的短跑就量到改道影像的像素標準差由 0.43 回到 0.47（原模型的影像約 0.49）。</li>
-<li><b>還沒到老師的上限 6.22。</b>差距幾乎都在改道的那群：只算改道 noise 的 FID，自蒸餾是 38.4、加 GAN 是 33.7，老師是 29.4。自蒸餾的誤差在 10,000 步後就平了，再拉長預期幫助不大。</li>
-<li><b>GAN 的作用是讓分佈像，不是讓每張更像老師。</b>加 GAN 後，輸出對老師的逐張誤差反而變大（0.055 → 0.069），保留 noise 的子集 FID 也略差（5.23 → 5.54），但整體變好。</li>
-<li><b>$\Phi_{20}$ 本身比 $y^*$ 差</b>：上限 6.22 對 4.89。$y^*$ 是更好的目標，只是 1 步學不起來。</li>
-<li><b>還沒量的</b>：自蒸餾後模型的 4 步以上、休眠區探測、直線度都還沒評估；不知道 1 步變好有沒有犧牲 10.2 已經做到的部分。</li>
+<li><b>1 步從 13.19 拉到 7.36</b>，模糊大致消失；2 步也由 7.81 降到 5.77（FGR 1.34%）。只遺忘汽車時同樣有效：7.26 → 5.70。</li>
+<li><b>代價是老師本身比 $y^*$ 差</b>：上限是 6.22，$y^*$ 是 4.89。而且要多訓練一整個階段，4 步以上、休眠區與直線度也還沒評估。</li>
 </ul>
 
-<h3>10.5　只遺忘一個類別（汽車）</h3>
-<p>同一個方法、同一組超參數，只遺忘汽車（約 10% 的資料），barrier 訓練 10,000 步；之後照 10.4 做自蒸餾 30,000 步、再加 GAN 3,000 步。這組的改道比例約 13%。</p>
+<h3>10.5　修法二：加一項「推離遺忘類別」的 loss（青蛙）</h3>
+<p>只遺忘一個類別時（約 10% 的資料），1 步還多了一個問題：<b>忘得不夠乾淨</b>。這裡改用和 UOT-Unlearn 論文相同的指標：[[pul|PUL]] 是遺忘類別的生成數量減少了幾成（越高越好），[[ufid|u-FID]] 是 45,000 張生成圖對保留類別真實圖的 FID。§9 的方法訓練 10,000 步，1 步 PUL 在汽車是 80.0%，在<b>青蛙只有 66.6%</b>。</p>
+<p>原因和 10.3 相同。原模型會畫成青蛙的 noise 裡，1 步仍是青蛙的有 33.3%；其中 30.3 個百分點是「目標沒問題、但網路沒學會」，nnPU 漏抓與目標本身有問題合計只佔 3.0。網路平均只往 $y^*$ 走了約一成。多訓練也沒有用，PUL 在 5,000 步之後也不再上升。</p>
 
+<h4>三種推離的方式</h4>
+<p>既然命中 $y^*$ 太難，就在原本的 loss 之外<b>直接要求輸出離開青蛙</b>。對每個要改道的點（包括直線上的中間點與休眠區的點），取網路的端點預測 $\hat x=x+(1-t)\,v_\theta(x,t)$，再加下面其中一項。它作用在所有時間 $t$、預測的仍是速度，所以模型還是同一個直線 flow，也不需要蒸餾。</p>
 <div class="tw"><table class="d">
-<tr><th class="n">NFE</th><th class="n">原模型 RetainFID</th><th class="n">原模型 FGR</th><th class="n">barrier 10k RetainFID</th><th class="n">barrier 10k FGR</th></tr>
-<tr><td class="n">1</td><td class="n">7.29</td><td class="n">11.32%</td><td class="n">7.26</td><td class="n">1.90%</td></tr>
-<tr><td class="n">2</td><td class="n">6.40</td><td class="n">11.40%</td><td class="n">4.82</td><td class="n">1.43%</td></tr>
-<tr><td class="n">4</td><td class="n">6.14</td><td class="n">11.45%</td><td class="n">3.95</td><td class="n">1.62%</td></tr>
-<tr><td class="n">10</td><td class="n">6.08</td><td class="n">11.50%</td><td class="n">3.70</td><td class="n">1.96%</td></tr>
-<tr><td class="n">20</td><td class="n">6.11</td><td class="n">11.54%</td><td class="n">3.68</td><td class="n">2.21%</td></tr>
+<tr><th>版本</th><th>加上的 loss</th><th>白話</th></tr>
+<tr><td class="nw"><b>A</b>　像素推離</td><td>$\max\big(0,\ 0.3-\mathrm{RMS}(\hat x,\,y_0)\big)$</td><td>和原本會生成的那張青蛙 $y_0$，像素上至少差 0.3</td></tr>
+<tr><td class="nw"><b>B</b>　特徵對比</td><td>[[infonce|InfoNCE]]：正例 $y^*$；負例 $y_0$ 加 64 張遺忘集的青蛙</td><td>在特徵空間裡靠近 $y^*$、遠離青蛙</td></tr>
+<tr><td class="nw"><b>C</b>　nnPU 推離</td><td>$\log\big(1+e^{\,s(\hat x)}\big)$，$s$ 是 nnPU 的青蛙分數（logit）</td><td>讓 nnPU 認為它不是青蛙</td></tr>
 </table></div>
+<p>B 與 C 用的特徵都是凍結原模型的 U-Net 中間層（9.2），負例來自遺忘集，所以仍在 §2 的邊界內。三者的權重都在第一步自動調成「梯度是主 loss 的一半」，其他參數與訓練步數（5,000 步）完全相同。</p>
 
-<div class="tw"><table class="d">
-<tr><th>1 步的修法</th><th class="n">RetainFID</th><th class="n">FGR</th></tr>
-<tr><td>barrier 10k</td><td class="n">7.26</td><td class="n">1.90%</td></tr>
-<tr><td>＋自蒸餾 30,000 步</td><td class="n">5.87</td><td class="n">1.65%</td></tr>
-<tr class="hl"><td>＋自蒸餾＋GAN 3,000 步</td><td class="n">5.70</td><td class="n">1.66%</td></tr>
-<tr><td>上限：完美學會 $\Phi_{20}$／完美學會 $y^*$</td><td class="n">4.82／4.20</td><td class="n">2.04%／0.82%</td></tr>
-</table></div>
-
-<p>休眠區探測（輸出仍是汽車的比例，20 步／1 步）：</p>
-<div class="tw"><table class="d">
-<tr><th>re-noise 的時間</th><th class="n">原模型</th><th class="n">barrier 10k</th></tr>
-<tr><td>$t=0.3$</td><td class="n">41.4%／38.5%</td><td class="n">0.59%／0.59%</td></tr>
-<tr><td>$t=0.5$</td><td class="n">85.2%／83.8%</td><td class="n">4.1%／1.76%</td></tr>
-<tr><td>$t=0.7$</td><td class="n">96.9%／97.3%</td><td class="n">8.2%／3.32%</td></tr>
+<h4>結果</h4>
+<div class="tw wide"><table class="d">
+<tr><th rowspan="2">遺忘青蛙</th><th class="n" colspan="3">PUL ↑（依 NFE）</th><th class="n" colspan="3">u-FID ↓（依 NFE）</th><th class="n" rowspan="2">$t=0.5$ 仍是青蛙 ↓<br>20 步／1 步</th><th class="n" rowspan="2">$S$ ↓</th></tr>
+<tr><th class="n">1</th><th class="n">2</th><th class="n">4</th><th class="n">1</th><th class="n">2</th><th class="n">4</th></tr>
+<tr><td>原模型</td><td class="n">—</td><td class="n">—</td><td class="n">—</td><td class="n">7.37</td><td class="n">6.23</td><td class="n">5.78</td><td class="n">72.7%／72.3%</td><td class="n">2.25</td></tr>
+<tr><td>不加推離項</td><td class="n">66.8%</td><td class="n">78.1%</td><td class="n">83.5%</td><td class="n">7.43</td><td class="n">5.47</td><td class="n">4.27</td><td class="n">36.3%／28.5%</td><td class="n">3.68</td></tr>
+<tr><td>＋A　像素推離</td><td class="n">88.4%</td><td class="n">86.8%</td><td class="n">93.2%</td><td class="n">10.75</td><td class="n">8.93</td><td class="n">6.77</td><td class="n">30.5%／29.9%</td><td class="n">9.18</td></tr>
+<tr class="hl"><td>＋B　特徵對比</td><td class="n">93.1%</td><td class="n">94.7%</td><td class="n">95.5%</td><td class="n">6.74</td><td class="n">4.44</td><td class="n">3.86</td><td class="n">10.9%／13.7%</td><td class="n">3.04</td></tr>
+<tr class="hl"><td>＋C　nnPU 推離</td><td class="n">92.8%</td><td class="n">94.2%</td><td class="n">94.6%</td><td class="n">6.66</td><td class="n">4.34</td><td class="n">3.63</td><td class="n">5.5%／6.6%</td><td class="n">2.69</td></tr>
 </table></div>
 
 <figure class="card wide">
-<p class="figtitle">圖 7　只遺忘汽車：同一批遺忘 noise，三種生成方式（barrier 10k）</p>
-<div class="tri">
-<div><div class="cap">原模型（汽車）</div><img class="px" alt="原模型對二十四個遺忘 noise 的輸出，都是汽車。" src="{{IMG:c1_zf_ref}}"></div>
-<div><div class="cap">遺忘後，20 步</div><img class="px" alt="遺忘後模型用二十步生成同一批 noise，多數不再是汽車，少數像卡車或仍有車形。" src="{{IMG:c1_zf_20}}"></div>
-<div><div class="cap">遺忘後，1 步</div><img class="px" alt="遺忘後模型用一步生成同一批 noise，模糊，有幾張仍帶著車的輪廓。" src="{{IMG:c1_zf_1}}"></div>
-</div>
-<figcaption>和圖 5 同樣的模式：20 步清楚、1 步糊。</figcaption>
+<p class="figtitle">圖 9　同一批青蛙 noise，1 步生成</p>
+<div class="imgrow"><div class="labs" style="grid-template-rows:repeat(5,1fr)"><span>原模型</span><span>不加</span><span>＋A</span><span>＋B</span><span>＋C</span></div><img class="px" alt="五排各十六張。原模型幾乎都是青蛙；不加推離項是模糊、仍帶青蛙輪廓的圖；A 是一團團模糊色塊；B 與 C 較有輪廓，部分變成車、動物，仍有些帶條紋或偏糊。" src="{{IMG:frog_nfe1}}"></div>
+<figcaption>「不加」的輸出還留著青蛙的輪廓。A 變成一團團色塊：它只要求和原圖不同，抹掉內容就能滿足。B、C 開始出現別的物體，但仍有幾張帶條紋、不夠清楚。</figcaption>
+</figure>
+
+<figure class="card wide">
+<p class="figtitle">圖 10　把青蛙圖加噪到 $t=0.5$，再走 20 步</p>
+<div class="imgrow"><div class="labs" style="grid-template-rows:repeat(5,1fr)"><span>遺忘圖</span><span>不加</span><span>＋A</span><span>＋B</span><span>＋C</span></div><img class="px" alt="五排各十六張。第一排是青蛙訓練圖；不加推離項的輸出是模糊的低對比影像；A 更糊；B 與 C 出現鹿、馬、牛、鳥等輪廓。" src="{{IMG:frog_t05}}"></div>
+<figcaption>B、C 比「不加」更常走到鹿、馬、牛之類的具體物體，但整體仍偏糊。</figcaption>
 </figure>
 
 <p>怎麼讀：</p>
 <ul>
-<li><b>整體模式和兩類一樣</b>：多步到位（20 步 3.68，比沒遺忘的原模型還好[[?n-basefid]]），1 步 7.26 和原模型一樣；自蒸餾補到 5.87，加 GAN 到 5.70。</li>
-<li><b>一個和兩類相反的現象</b>：FGR 隨步數<b>上升</b>（2 步 1.43% → 20 步 2.21%），休眠區在 $t\ge0.5$ 也是 20 步比 1 步差。兩類時沒有這個現象。可能的原因是只忘汽車時，卡車還在保留集裡，改道的終點常落在卡車附近（目標中卡車佔 19.7%），多步取樣又把它推回像汽車的樣子；這只是猜測，沒有驗證。</li>
-<li>文獻上 [[idu|IDU]] 遺忘類別 1 的數字是 6.45／1.06%，但評估管線不同（見 10.7），只能當參考。</li>
+<li><b>B 與 C 把青蛙的 1 步遺忘補起來了。</b>1 步 PUL 由 66.8% 升到約 93%，u-FID 沒有變差，軌跡更直，$t=0.5$ 的殘留由 36% 降到 5–11%。</li>
+<li><b>A 有遺忘但弄壞畫質</b>：1 步 u-FID 升到 10.75，$S$ 變成 2.5 倍，休眠區也幾乎沒改善。像素上「不像原圖」不等於「不是青蛙」。</li>
+<li><b>它們並沒有讓網路更會學 $y^*$。</b>1 步輸出到 $y^*$ 的距離幾乎沒動（不加 0.455、B 0.462、C 0.460）。我們的理解是：改變的是<b>要求</b>，從「命中那一張圖」放寬成「不要落在青蛙那一區」。後者不需要知道自己在哪一格，所以 10.3 的跳躍不再擋路。</li>
+<li><b>大致不是在騙分類器。</b>C 直接對著 nnPU 訓練，最需要擔心這件事。換另一個獨立分類器（ResNet-18），B、C 的 1 步 PUL 仍是 92.5%、91.3%；輸出加上輕微模糊、雜訊或平移後也都在 87% 以上。但重度模糊之後（這時分類器連原模型的青蛙也多半認不出來），ResNet-18 量到的 PUL 只剩 16–17%，比「不加」的 32% 還低：有少數圖可能只改了紋理，青蛙的大致輪廓還在。</li>
+<li><b>保留的部分有一點代價。</b>u-FID 下降是因為青蛙被換掉了。只看原本就不是青蛙的 noise，1 步 FID 是原模型 4.20、不加 4.65、C 4.86、B 5.30。以這點和休眠區來看 C 較好，B 的 PUL 略高。</li>
 </ul>
 
-<h3>10.6　為什麼 1 步學不起來 $y^*$</h3>
-<p>10.3 的長訓練只告訴我們「不是訓練量的問題」。之後做了一輪系統性的調查（127 個 GPU 工作，約 27 小時），把學習率、batch、loss、$t$ 的取樣、EMA、dropout、保留項權重、數值精度都逐一排除，最後的結論是：<b>$y^*$ 這個目標本身，對一個 1 步網路來說是學不起來的。</b>以下用這次調查產生的圖說明。</p>
+<h4>換成汽車與船</h4>
+<p>用完全相同的設定，把 B 套到另外兩個類別（C 還沒跑）：</p>
+<div class="tw wide"><table class="d">
+<tr><th>遺忘類別</th><th>版本</th><th class="n">PUL ↑<br>NFE 1／2／4</th><th class="n">原模型 u-FID<br>NFE 1／2／4</th><th class="n">遺忘後 u-FID ↓<br>NFE 1／2／4</th><th class="n">$t=0.5$ 殘留 ↓<br>20 步／1 步</th></tr>
+<tr><td>汽車</td><td class="nw">不加（10,000 步）</td><td class="n">80.0／84.6／83.4%</td><td class="n">7.33／6.44／6.18</td><td class="n">7.29／4.87／4.01</td><td class="n">4.1%／1.8%</td></tr>
+<tr class="hl"><td>汽車</td><td class="nw">＋B（5,000 步）</td><td class="n">94.9／96.1／96.1%</td><td class="n">7.33／6.44／6.18</td><td class="n">8.06／4.68／3.73</td><td class="n">1.0%／0.2%</td></tr>
+<tr class="hl"><td>船</td><td class="nw">＋B（5,000 步）</td><td class="n">93.5／95.3／95.8%</td><td class="n">7.07／6.06／5.70</td><td class="n">5.92／4.25／3.84</td><td class="n">1.8%／1.4%</td></tr>
+</table></div>
+<p>三個類別的 1 步 PUL 都在 93% 以上。唯一變差的是汽車的 1 步 u-FID（7.33 → 8.06）；2 步以後都比原模型好。船沒有跑「不加」的對照。</p>
 
-<h4>（一）noise 空間被切成很多小格子</h4>
-<p>回想 9.4：每個改道 noise $z$ 的目標，由「價格規則得分第一名的原型」決定。所以規則把 noise 空間切成很多格子（每個原型一格），同一格的 noise 走向同一個方向，跨格就換成一張完全不相干的圖。這就是 §4 的 [[laguerre|Laguerre cell]]，只是在 3,072 維裡、有 3,717 格。</p>
-
-<figure class="card wide">
-<p class="figtitle">圖 8　$y^*$ 的格子結構（示意，非真實資料）</p>
-<img class="sv" alt="左：noise 空間被切成許多多邊形格子，訓練 noise 是散落的藍點，新的 noise 是紅色星號，它最近的訓練點都在別的格子。右上：沿一條線看，目標 y* 是階梯狀、每一小段就跳一次，網路的平滑擬合只能穿過中間。右下：平滑的目標 Φ20，同樣稀疏的點就擬合得上。" src="{{IMG:sv_cells_ab}}">
-<figcaption>左（A）：每一格對應一張不同的目標圖；新 noise 最近的訓練點都在別的格子，網路無從判斷它該去哪一張。右上（B）：沿 noise 空間的一條線看，$y^*$ 每一小段就跳一次，用 MSE 擬合的平滑網路只能輸出附近各種目標的平均，也就是模糊的圖。右下：同樣的點、同樣的擬合方式，目標換成平滑的 $\Phi_{20}$ 就跟得上。</figcaption>
-</figure>
-
-<p>真實尺度比示意圖更極端：</p>
+<h3>10.6　和既有方法的距離</h3>
+<p>[[uot|UOT-Unlearn]] 報告了同樣三個類別的 1 步結果。它的基礎模型是 CTM 與 MeanFlow，和我們不同，所以 u-FID 的絕對值不能直接比，要看<b>遺忘前後的變化</b>：</p>
+<div class="tw"><table class="d">
+<tr><th rowspan="2">遺忘類別</th><th class="n" colspan="2">我們（RF++，B，1 步）</th><th class="n" colspan="2">UOT-Unlearn（CTM）</th><th class="n" colspan="2">UOT-Unlearn（MeanFlow）</th></tr>
+<tr><th class="n">PUL ↑</th><th class="n">u-FID 前 → 後</th><th class="n">PUL ↑</th><th class="n">u-FID 前 → 後</th><th class="n">PUL ↑</th><th class="n">u-FID 前 → 後</th></tr>
+<tr><td>汽車</td><td class="n">94.9%</td><td class="n">6.48 → 6.73</td><td class="n">80.3%</td><td class="n">4.53 → 9.90</td><td class="n">90.6%</td><td class="n">7.73 → 17.69</td></tr>
+<tr><td>青蛙</td><td class="n">93.1%</td><td class="n">5.90 → 5.78</td><td class="n">91.0%</td><td class="n">5.02 → 5.11</td><td class="n">96.3%</td><td class="n">9.23 → 19.58</td></tr>
+<tr><td>船</td><td class="n">93.5%</td><td class="n">5.92 → 5.06</td><td class="n">85.2%</td><td class="n">4.36 → 5.88</td><td class="n">90.4%</td><td class="n">7.08 → 21.31</td></tr>
+</table></div>
+<p class="figsub">UOT-Unlearn 的數字取自論文 Table 2。為了和它對齊，這張表的 u-FID 用標準 Inception-v3（pytorch-fid）計算，10.5 用的是 clean-fid，所以同一個模型的數字略有不同。</p>
 <ul>
-<li><b>格子很密。</b>noise 只轉動 1.6%（[[rms|RMS]] 0.016），就有 5% 換到別的原型；轉動 16%，42% 換了原型。</li>
-<li><b>一跨格就跳很遠。</b>跨格時目標變動 0.31–0.58；作為比較，兩張不相干的圖相距約 0.71。</li>
-<li><b>訓練點太稀疏。</b>16,925 個訓練用的改道 noise 分散在 3,446 格，每格約 5 個；新 noise 的最近訓練點和它同一格的比例是 <b>0%</b>。3,072 維裡所有訓練點和它幾乎等距（1.35 左右）。</li>
+<li><b>對 CTM 版</b>：三個類別的 PUL 都較高，u-FID 的增加也都較小。<b>對 MeanFlow 版</b>：u-FID 的增加小得多；PUL 在汽車與船較高，青蛙較低。</li>
+<li><b>要放到同一個基礎模型上才算定論。</b>UOT-Unlearn 還用了在 CIFAR-10 上監督訓練的分類器，不符合我們的邊界。我們試過把它移植到同一個 RF++：青蛙的 1 步 PUL 是 97.5%，但 u-FID（clean-fid）由 7.37 升到 16.29。這個移植沒有針對 RF++ 調參，不能當公平比較。</li>
+<li><b>對 [[idu|IDU]]</b>（汽車＋卡車）：它報告的 1 步 Retain FID 是 5.81，用的是另一套 FID 算法，換算後約 6.6（推論）；我們自蒸餾＋GAN 的 1 步是 7.36、2 步 5.77。1 步還差一點。</li>
+<li>這兩個方法都沒有報告直線度與 re-noise 的結果，所以休眠區目前沒有可以對照的公開數字。</li>
 </ul>
 
-<figure class="card wide">
-<p class="figtitle">圖 9　四個映射在一個 noise 附近的變化速度（圖中文字為英文）</p>
-<img class="sv" alt="左圖：局部變化比值，y* 的中位數與第 90 百分位都明顯高於原模型 T4、遺忘後模型的 20 步 Φ20 與平滑對照組。右圖：隨著擾動變大，換了第一名原型的比例迅速上升，到擾動 0.16 時已超過四成。" src="{{IMG:sv_cont}}">
-<figcaption>對 256 個改道 noise，各取 16 個鄰居。左：輸出變化量 ÷ noise 變化量，實線是中位數、點線是第 90 百分位。藍色（$y^*$）的中位數在 1.1–2.0，第 90 百分位在小擾動時高達 8；原模型 4 步（橘）、遺忘後模型 20 步 $\Phi_{20}$（綠）與平滑對照（黃）的中位數都約 0.77，三條幾乎重疊，第 90 百分位也都在 2 左右或以下。右：藍線是「換了第一名原型」的比例，綠線是鄰居目標的平均離 $y^*$ 多遠；虛線是 1 步模型實際離 $y^*$ 的 0.453。</figcaption>
-</figure>
-
-<h4>（二）換目標的對照實驗：問題在「判斷在哪一格」</h4>
-<p>同一個網路、同樣的設定（$t=0$ 的 MSE，3,000 步），只換回歸目標，看「沒看過的 noise」剩下多少誤差：</p>
-
-<figure class="card wide">
-<p class="figtitle">圖 10　只換目標，其他都一樣：剩下的誤差</p>
-<img class="sv" alt="橫條圖。y*：訓練配對剩 16%，沒看過的 noise 剩 105%。cellshift：36% 與 107%。梯度下降端點：9% 與 90%。T4(−z)：8% 與 14%。Φ20：7% 與 41%。" src="{{IMG:sv_cells_c}}">
-<figcaption>藍條是訓練配對剩下的誤差（記憶），紅條是沒看過的 noise（泛化）；100% 表示完全沒學到。</figcaption>
-</figure>
-
-<ul>
-<li><b>$y^*$</b>：訓練配對記得住（剩 16%），沒看過的 noise 反而變差（105%）。網路容量夠，但不會泛化。</li>
-<li><b>[[cellshift|cellshift]]</b>：每一格內的規則極簡單，只有「在哪一格」難。照樣學不起來（107%），所以瓶頸是判斷格子。</li>
-<li><b>梯度下降端點</b>：理論文件建議的連續版本（在 noise 空間做梯度下降找終點）。數學上連續，但很陡，還是學不起來（90%）。光是連續不夠，要的是[[lipschitz|局部 Lipschitz]] 小。</li>
-<li><b>$T_4(-z)$</b>：原模型對 $-z$ 的輸出，搬得比 $y^*$ 更遠，但平滑。學得起來（14%），所以「搬多遠」不是問題。</li>
-<li><b>$\Phi_{20}$</b>：遺忘後模型自己的 20 步輸出。平滑，學得起來（41%）。這就是 10.4 自蒸餾的依據。</li>
-</ul>
-
-<figure class="card wide">
-<p class="figtitle">圖 11　學習曲線：$y^*$ 與 $\Phi_{20}$（8,192 組配對，同樣設定；圖中文字為英文）</p>
-<img class="sv" alt="左：y* 的學習曲線，訓練配對的誤差一路下降，沒看過的 noise 在約 300 步碰到線性基準 0.455 後就往上升，最後超過起點 0.495。右：Φ20 的學習曲線，兩條都穩定降到約 0.07，遠低於線性基準 0.184。" src="{{IMG:sv_a3}}">
-<figcaption>藍線是沒看過的 noise，橘色虛線是訓練配對；灰色虛線是起點（start）與[[linbase|線性基準]]（lin-y0）。左：$y^*$ 剛好碰到線性基準就開始過擬合。右：$\Phi_{20}$ 一路降到線性基準的一半以下，而且沒有過擬合。</figcaption>
-</figure>
-
-<h4>（三）網路實際學到的：「原輸出的線性改寫」</h4>
-<p>[[linbase|線性基準]]是一個只會對原模型輸出 $y_0$ 做線性改寫（$Wy_0+b$）的預測器，它到 $y^*$ 的距離是 0.452。10.3 長訓練的 1 步模型是 0.453，幾乎一樣；它離這個線性預測只有 0.167，每張圖的誤差和線性預測的誤差相關 0.90。也就是說，網路在沒看過的 noise 上學到的就是這個線性推力。對猜不到的目標做 MSE 回歸，最佳解就是條件平均，所以輸出變糊：像素標準差 0.49 → 0.43，高頻能量減半。</p>
-
-<figure class="card wide">
-<p class="figtitle">圖 12　8 個改道 noise：目標、平均、與網路實際學到的</p>
-<div class="imgrow"><div class="labs" style="grid-template-rows:repeat(5,1fr)"><span>原輸出 y₀</span><span>目標 y*</span><span>鄰域目標的平均</span><span>10k 步，1 步</span><span>10k 步，20 步</span></div><img class="px" alt="五排各八張。第一排是原模型輸出，多為汽車或卡車；第二排是目標 y*，是對比很強的其他物體；第三排是附近 noise 目標的平均，是一團模糊；第四排是遺忘後模型的 1 步輸出，保留第一排的構圖但變糊；第五排是 20 步輸出，清楚但也不像 y*。" src="{{IMG:sv_learned}}"></div>
-<figcaption>第 3 排是把 noise 往外擾動約 0.47（RMS）、取 16 個鄰居目標的平均：已經是一團糊。第 4 排的 1 步輸出保留了 $y_0$ 的構圖與顏色，只是變糊，8 欄沒有一欄像 $y^*$。第 5 排的 20 步比較清楚，但也不是 $y^*$，而是另一張「平滑地改過」的非車影像。</figcaption>
-</figure>
-
-<h4>（四）訓練參數為什麼可以排除</h4>
-<ul>
-<li>學習率從 $10^{-5}$ 掃到 $10^{-3}$、新鮮或固定配對、只用 $t=0$ 的 MSE、拿掉保留項／dropout／EMA：沒看過的 noise 都停在線性基準附近。</li>
-<li>14 組接近原設定的單因子或組合掃描，2,000 步時都在 0.436–0.479（線性基準 0.452）。同樣的設定只把目標換成 $\Phi_{20}$，2,000 步就到 0.081–0.102。</li>
-<li>數值精度也排除：RF++ 在 $t\approx0$ 的速度誤差約 0.1%，要修的誤差是 39%。</li>
-<li>調高原型 softmax 的溫度、或把原型減少到約 370 個，都試過，同樣學不起來；溫度高到學得起來時，所有改道方向塌成同一個，畫質上限從 4.89 惡化到 13 以上。</li>
-</ul>
-
-<h4>（五）那多步為什麼可以</h4>
-<p>多步不需要學會 $y^*$。用「換手」實驗看：20 步取樣中，在 $t_s$ 之前用一個模型、之後換另一個，量輸出仍是車的比例。</p>
-
-<figure class="card wide">
-<p class="figtitle">圖 13　換手實驗：20 步取樣在 $t_s$ 換模型（圖中文字為英文）</p>
-<img class="sv" alt="左：先用遺忘後模型、t_s 之後換回原模型，車的比例從 79% 隨 t_s 平滑下降到 9%。右：先用原模型、t_s 之後換成遺忘後模型；10k 步的模型即使只在最後 25% 接手，車的比例也只有 15%；2.5k 步的模型則要很早接手才有效。" src="{{IMG:sv_swap}}">
-<figcaption>左：「遺忘後 → 原模型」。右：「原模型 → 遺忘後」；實線是 10,000 步的模型，虛線是 2,500 步。10,000 步的模型只走最後 5 步（$t\ge0.75$，此時已經幾乎是一台完成的車），車的比例就從 79% 降到 15%。</figcaption>
-</figure>
-<ul>
-<li><b>後段負責「消掉車」。</b>$t\ge0.25$ 的狀態是「車加一點 noise」，只有休眠區分支（§8、9.5）在那裡有訓練點，所以這個能力是休眠區分支教的，而且是 2,500 到 10,000 步之間才長出來的（虛線沒有）。</li>
-<li><b>前段負責「去好的地方」。</b>只靠後段畫出來的圖很差（改道子集 FID 68）；全程用遺忘後模型是 29.5。前段的線性推力把軌跡帶到好的非車區域。</li>
-<li><b>1 步沒有後段</b>：輸出就是 $t=0$ 那個線性推力本身，所以糊。</li>
-<li>這也解釋了 MNIST 的同一個現象（10.1 末）：休眠區內的 1 步端點沒到位，多步才到。</li>
-</ul>
-
-<h4>（六）理論上的缺口</h4>
-<p>§5–§8 的定理保證的是「直線、不交叉、終點落在保留集」，<b>沒有保證 $z\mapsto y^*$ 夠平滑</b>。兩個在格子邊界兩側、只差 0.1 的 noise，可以各自走直線到兩張不相干的圖：它們不交叉，直線度 $S$ 也是 0，但 $t=0$ 的速度場在邊界上跳了 0.53。$S$ 與單調性都量不到這種跳躍，而 1 步網路的困難正是這個跳躍。附錄 9.2 節的缺口 3 與 6 已經提到這件事，原本以為只影響休眠區；這次的實驗顯示它在 $t=0$ 的生成分支同樣成立，而且是 1 步 FID 的主因。</p>
-<p>自蒸餾能修，是因為 $\Phi_{20}$ 是遺忘後模型解 ODE 得到的連續映射：它的局部變化和原模型一樣平緩（圖 9 綠線），落在網路本來就容易表示的函數裡。代價是老師本身比 $y^*$ 差（6.22 對 4.89）。往後的方向是找一個「既好、又夠平滑」的目標，或把「目標映射的局部 Lipschitz 常數」放進理論的規格裡。</p>
-
-<h3>10.7　和既有方法的距離</h3>
-<p>同樣是 CIFAR-10 遺忘汽車與卡車，[[idu|IDU]] 報告的 1 步 Retain FID 是 5.81（從頭訓練的版本；微調的版本是 5.17），FGR 每類 0.89%／0.42%。但它用的是舊版 TensorFlow 的 FID 算法；在我們的原模型上，我們用的 clean-fid 比它高約 0.77，換算後 IDU 約 6.6（推論）。我們目前 1 步是 7.36、2 步 5.77，FGR 1.45%：1 步還差一點，2 步已經比它好。</p>
-<p>另外，把 IDU 的方法直接套在我們的 RF++ 基礎模型上重跑，遺忘很徹底（FGR 0.2–0.9%），但畫質崩掉（RetainFID 47–57）。可能的原因是 IDU 假設老師是一般 flow matching 訓練的模型，RF++ 是 reflow 過的模型，不符合；所以這不算公平比較，公平的版本要用 IDU 自己的基礎模型，還沒做。</p>
-<p>IDU 與 [[uot|UOT-Unlearn]] 都只改端點映射，沒有量直線度與 re-noise；UOT-Unlearn 還用了一個在目標資料上監督訓練的分類器，不符合我們的邊界。10.2 的休眠區結果，目前沒有其他方法可以比。</p>
-
-<h3>10.8　CelebA-HQ：不做了</h3>
-<p>原計畫的第三個資料集是 CelebA-HQ 256。沒有公開可用的 CelebA-HQ 2-RF 權重，我們自己 reflow 出來的基礎模型品質不夠（1、4、10 步的 FID 是 351、127、83）；這個架構在低精度運算下靠近 $t=0$ 的速度誤差又很大，光是把基礎模型做好就是另一個題目。基礎模型不可靠時，遺忘實驗的結論沒有意義，所以決定停掉，把資源集中在 CIFAR-10。</p>
+<h3>10.7　CelebA-HQ：基礎模型準備中</h3>
+<p>下一個資料集是 CelebA-HQ 256，遺忘對象是 SISS 用的同樣 6 張人臉。沒有公開可用的 CelebA-HQ 2-RF 權重，要自己 reflow。第一次做出來的品質不夠（1、4、10 步的 FID 是 351、127、83），所以重新來過：50,000 組配對已經用較準的取樣器（Heun 64 步）生成完畢，這批生成圖對真實人臉的 FID 是 16.5。2-RF 還沒訓練出來，因此還沒有遺忘的結果。</p>
 </section>
 
 <section>
 <h2 id="s11-open"><span class="num">§11</span>還沒解決的事</h2>
 <ol>
-<li><b>CIFAR-10 的 1 步品質</b>（10.4、10.6）。自蒸餾＋GAN 到 7.36，離老師上限 6.22 還有距離，老師本身又比 $y^*$ 的上限 4.89 差。需要一個「既好、又夠平滑」的目標。</li>
-<li><b>自蒸餾後的模型還沒完整評估</b>（10.4）：4 步以上、休眠區探測、直線度都還沒量。</li>
-<li><b>只遺忘汽車時，FGR 隨步數上升</b>（10.5），原因未明。</li>
-<li><b>休眠區內的 1 步端點。</b>MNIST 與 CIFAR-10 都顯示：休眠區內多步積分已經乾淨，但較晚的時間（$t\ge0.5$）1 步端點仍常指向遺忘類別。原因和 10.6 相同：barrier 端點在分水嶺兩側不連續，網路把它學成兩邊的平均。</li>
-<li><b>理論缺少平滑度的保證</b>（10.6）。定理保證直線與不交叉，沒有保證目標映射的局部 Lipschitz 常數。</li>
+<li><b>1 步的畫質</b>（10.5）。B、C 讓青蛙消失了，但改道後的圖仍有些糊或帶條紋，保留的 noise 也付出一點 FID。</li>
+<li><b>推離項還沒有理論</b>（10.3、10.5）。定理描述的是「走到 $y^*$」；B、C 實際上只做到「離開遺忘區」，終點在哪沒有保證。理論也還缺少對目標平滑度的要求。</li>
+<li><b>青蛙的休眠區沒有完全關掉。</b>$t=0.7$ 加噪後走 20 步，B 仍有 20.3%、C 有 8.2% 是青蛙。</li>
+<li><b>休眠區內的 1 步端點</b>（10.1）。MNIST 上多步已經乾淨，1 步仍常指向遺忘類別。</li>
+<li><b>隸屬判斷會誤傷</b>（9.2）。遺忘青蛙時約 15% 的 noise 被改道，其中只有 63% 真的是青蛙，其餘多半是鳥、貓、鹿、狗。</li>
 <li><b>旋度</b>（6.4）。真實 2-RF 沒有嚴格的價格函數；pseudo-potential 與原型庫的半離散價格都是近似。</li>
-<li><b>終點生成偏離純理論</b>（9.4）。最小安全步長是工程選擇，約四分之一會退回原型；它產生的目標對比偏高（像素標準差 0.59–0.66，原模型約 0.49）。</li>
-<li><b>隸屬判斷仍有門檻</b>（9.2）。規則本身沒有緩衝區或時間窗之類的超參數，但「哪些端點算遺忘」用了 nnPU 分數的門檻。</li>
-<li><b>評估。</b>MNIST 只有「分類器判定比例」這類代理指標，沒有 FID；CIFAR-10 的結果都是單一 seed；$\tau$ 的掃描與 $\tau=0$ 的對照、單張圖的遺忘，在 RF++ 上都還沒跑。</li>
+<li><b>終點生成偏離純理論</b>（9.4）。最小安全步長是工程選擇，三個步長都不通過時會退回原型。</li>
+<li><b>評估。</b>CIFAR-10 的結果都是單一 seed；$\tau$ 的掃描還沒在 RF++ 上做；C 只跑過青蛙；自蒸餾的模型沒有量休眠區與直線度。</li>
 <li><b>理論上尚未嚴格化的部分</b>：凍結價格作為零溫度極限的一般情形；$R$ 非凸時算子形式（定理 4）如何挑解。</li>
 </ol>
 </section>
@@ -405,7 +333,7 @@
 {{APPENDIX}}
 
 <footer>
-<p>數字來源：理論與 MNIST 來自 <code>1208-unified-theory.md</code>；CIFAR-10 來自 <code>allen</code> 分支 <code>1209-exp/</code> 內的評估結果（截至 2026-12-10）。互動圖是在瀏覽器裡即時計算的玩具模型，不是實驗數據。</p>
+<p>數字來源：理論來自 <code>1208-unified-theory.md</code>；MNIST 的遺忘率與 FID 由 <code>toy/eval_fid.py</code> 計算；CIFAR-10 來自 <code>1209-exp/</code>、<code>1211-l30k/</code> 與 <code>1212-c1/</code> 的評估結果（截至 2026-12-16）。互動圖是在瀏覽器裡即時計算的玩具模型，不是實驗數據。</p>
 </footer>
 </main>
 </div>
