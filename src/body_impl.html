@@ -102,7 +102,7 @@
 <tr><td class="nw"><code>soft</code></td><td>目標是候選圖的<b>加權平均</b>（[[postmean|後驗平均]]）。</td><td>能不能用平均來填（7.5）</td></tr>
 <tr><td class="nw"><code>hard</code></td><td>目標是「運費減吸引力」最小的<b>那一張</b>候選圖（§7 的 argmin）。候選取自那張遺忘圖的錨點附近。</td><td>只選一張，直線會不會保住</td></tr>
 <tr><td class="nw"><code>hardray</code></td><td><code>hard</code> 加上<b>射線</b>：從 $x_t$ 直直走到目標的路上，每一點都教同一個目標（§8）。</td><td>多步時會不會中途漂回去</td></tr>
-<tr class="hl"><td class="nw"><code>hardlocal</code></td><td><code>hardray</code>，但候選改成<b>圍繞 $x_t$ 自己的起點 noise</b> 去找，不再圍繞遺忘圖的錨點（7.4）。這是完整的方法。</td><td>目標會不會更好學</td></tr>
+<tr class="hl"><td class="nw"><code>hardlocal</code></td><td><code>hardray</code>，但多了一批候選：在 <b>$x_t$ 自己的起點 noise</b> 附近抽的（7.4），和錨點那批一起比。靠近 noise 端幾乎都選到新的這批，靠近資料端多半選到錨點那批。這是完整的方法。</td><td>目標會不會更好學</td></tr>
 </table></div>
 
 <p><b>看兩個情境。</b>每個情境都量遺忘率與 FID：</p>
@@ -145,7 +145,7 @@
 <li><b>只改對照表，1 步就忘掉了，但休眠區完全沒動。</b><code>nowedge</code> 的遺忘 noise FGR 由 98.2% 降到 7.0%，$t=0.5$ 卻仍是 100%，印證 §2。</li>
 <li><b>用平均會弄壞整個模型。</b><code>soft</code> 連隨機 noise 的 1 步 FID 都從 64 變成 340，$S$ 是原模型的七倍。<code>hard</code> 只選一張，兩者都維持原水準。</li>
 <li><b>射線是關鍵。</b><code>hard</code> 到 <code>hardray</code> 主要就差這一項，$t=0.5$ 的 FGR 由 79.3% 降到 3.8%，FID 由 3,470 降到 656。<code>soft</code> 與 <code>hard</code> 的 70–80% 有一部分是分類器把殘影認成 T-shirt，但 FID 同樣顯示那些圖不像正常的數字。</li>
-<li><b>圍繞自己的起點找候選，再好一點。</b><code>hardlocal</code> 降到 1.9%、FID 505；第二個 seed 重現了結果。</li>
+<li><b>加入自己起點附近的候選，再好一點。</b><code>hardlocal</code> 降到 1.9%、FID 505；第二個 seed 重現了結果。</li>
 <li><b>NFE 1 的 FID 除了 <code>soft</code> 之外分不出高下。</b>同一個方法換 seed 就差 8.6，所以 58 到 71 之間的差別不要解讀。</li>
 </ul>
 <p>還沒做好的有兩點。第一，$t=0.5$ 的 FID 505 離真實數字的 11 還很遠：筆畫偏淡，而且改道後有 28% 都變成「8」。第二，休眠區裡要<b>多走幾步</b>才到得了新終點：從 $t=0.5$ 只走 1 步，<code>hardlocal</code> 仍有 42.8% 是 T-shirt（<code>hardray</code> 是 88.1%）。</p>
